@@ -1,21 +1,28 @@
-MIT License
+Copyright (c) 2026 Hosted Cloud Services (Pty) Ltd. All rights reserved.
 
-Copyright (c) 2026 Ernest Manamela
+Omni-Foni-CCaaS is proprietary software owned by Hosted Cloud Services
+(Pty) Ltd. It was developed by Ernest Manamela for Hosted Cloud Services
+(Pty) Ltd.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+No license or right is granted, whether by implication, estoppel, or
+otherwise, except under a separate written agreement signed by Hosted
+Cloud Services (Pty) Ltd. Without such an agreement, you may not:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+  - copy, reproduce, or distribute the software or its source code;
+  - modify, adapt, translate, or create derivative works from it;
+  - merge it with other software or incorporate it into another product;
+  - sublicense, rent, lease, sell, or otherwise transfer it;
+  - publish or disclose it to any third party; or
+  - remove or alter this notice or any other proprietary marking.
+
+Access to this repository, its source code, or any build of the software
+does not grant any of the rights above.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL
+HOSTED CLOUD SERVICES (PTY) LTD BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING
+FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.
+
+For licensing enquiries, contact Hosted Cloud Services (Pty) Ltd.

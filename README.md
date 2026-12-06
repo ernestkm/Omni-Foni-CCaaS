@@ -100,3 +100,6 @@ the container stack, and rollback procedures.
 
 Copyright (c) 2026 Hosted Cloud Services (Pty) Ltd. All rights reserved.
 Developed by Ernest Manamela for Hosted Cloud Services (Pty) Ltd.
+
+Proprietary and confidential. See `LICENSE` for the full notice. No license is
+granted except under a separate written agreement.
