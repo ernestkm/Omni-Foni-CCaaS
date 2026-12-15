@@ -449,7 +449,8 @@ export function createPbxServer({
       .filter((conference) => conference.number === destination);
     if (matches.length === 0 && ringGroups.length === 0 && ivrs.length === 0
       && conferences.length === 0) {
-      return emptyDocument('dialplan');
+      // An empty context lets static dialplan extensions still match.
+      return renderDialplan({ context });
     }
     return renderDialplan({
       context, extensions: matches, ringGroups, ivrs, conferences,

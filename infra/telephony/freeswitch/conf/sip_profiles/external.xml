@@ -1,0 +1,26 @@
+<profile name="external">
+  <settings>
+    <param name="context" value="public"/>
+    <param name="dialplan" value="XML"/>
+    <param name="sip-port" value="5092"/>
+    <param name="rtp-ip" value="$${local_ip_v4}"/>
+    <param name="sip-ip" value="$${local_ip_v4}"/>
+    <param name="ext-rtp-ip" value="auto-nat"/>
+    <param name="ext-sip-ip" value="auto-nat"/>
+    <param name="auth-calls" value="false"/>
+    <param name="apply-inbound-acl" value="localnet.auto"/>
+    <param name="inbound-codec-prefs" value="PCMU,PCMA"/>
+    <param name="outbound-codec-prefs" value="PCMU,PCMA"/>
+    <param name="inbound-late-negotiation" value="true"/>
+  </settings>
+  <gateways>
+    <!-- Reference trunk for local verification only. Replace with a real
+         carrier gateway through the PBX trunk API in production. -->
+    <gateway name="loopback">
+      <param name="proxy" value="$${local_ip_v4}:5092"/>
+      <param name="register" value="false"/>
+      <param name="caller-id-in-from" value="true"/>
+      <param name="context" value="public"/>
+    </gateway>
+  </gateways>
+</profile>

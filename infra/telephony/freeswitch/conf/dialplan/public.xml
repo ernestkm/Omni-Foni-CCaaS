@@ -1,0 +1,9 @@
+<include>
+  <context name="public">
+    <extension name="loopback-inbound">
+      <condition field="destination_number" expression="^(\d+)$">
+        <action application="transfer" data="$1 XML default"/>
+      </condition>
+    </extension>
+  </context>
+</include>

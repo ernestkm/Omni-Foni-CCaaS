@@ -486,7 +486,9 @@ test('XML directory and dialplan require the provider token', async () => {
       body: 'context=default&Caller-Destination-Number=9999',
     });
     assert.equal(missing.status, 200);
-    assert.match(await missing.text(), /<section name="dialplan"\/>/);
+    const missingXml = await missing.text();
+    assert.match(missingXml, /<context name="default">/);
+    assert.match(missingXml, /system-echo/);
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
   }

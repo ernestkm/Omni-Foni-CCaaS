@@ -49,6 +49,41 @@ ${indent}<action application="record_session" data="${target}"/>
 `;
 }
 
+function systemExtensions(context) {
+  if (context === 'public') {
+    return `    <extension name="system-public-inbound">
+      <condition field="destination_number" expression="^(\\d+)$">
+        <action application="transfer" data="$1 XML default"/>
+      </condition>
+    </extension>`;
+  }
+  if (context !== 'default') return '';
+  return `    <extension name="system-echo">
+      <condition field="destination_number" expression="^9196$">
+        <action application="answer"/>
+        <action application="echo"/>
+      </condition>
+    </extension>
+    <extension name="system-park">
+      <condition field="destination_number" expression="^7000$">
+        <action application="answer"/>
+        <action application="park"/>
+      </condition>
+    </extension>
+    <extension name="system-outbound-trunk">
+      <condition field="destination_number" expression="^9(\\d+)$">
+        <action application="set" data="effective_caller_id_number=1000"/>
+        <action application="bridge" data="sofia/gateway/loopback/$1"/>
+      </condition>
+    </extension>
+    <extension name="system-ai-receptionist">
+      <condition field="destination_number" expression="^8\\d{3}$">
+        <action application="answer"/>
+        <action application="lua" data="omni_ai_agent.lua"/>
+      </condition>
+    </extension>`;
+}
+
 export function renderDialplan({
   context = 'default', extensions = [], ringGroups = [], ivrs = [], conferences = [],
   recordingsDir, recordCalls = false,
@@ -100,7 +135,7 @@ ${optionEntries}`;
       </condition>
     </extension>`).join('\n');
   const entries = [
-    extensionEntries, ringEntries, ivrEntries, conferenceEntries,
+    systemExtensions(context), extensionEntries, ringEntries, ivrEntries, conferenceEntries,
   ].filter(Boolean).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <document type="freeswitch/xml">
