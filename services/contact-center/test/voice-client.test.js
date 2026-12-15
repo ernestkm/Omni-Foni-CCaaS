@@ -24,6 +24,28 @@ test('voice client sends a verifiable tenant-scoped context', async () => {
   assert.deepEqual(result, { calls: [{ uuid: 'x' }] });
 });
 
+test('voice client sends call control with a signed context', async () => {
+  const signer = createContextSigner('s'.repeat(40));
+  let seen;
+  const client = createVoiceGatewayClient({
+    baseUrl: 'http://voice.test',
+    signer,
+    fetchImpl: async (url, options) => {
+      seen = { url, options };
+      return { ok: true, json: async () => ({ ok: true }) };
+    },
+  });
+  const result = await client.control({
+    tenantId: TENANT, actor: 'agent@example.test', callId: '11111111-1111-1111-1111-111111111111',
+    action: 'hold', on: false,
+  });
+  assert.equal(seen.url, 'http://voice.test/api/calls/11111111-1111-1111-1111-111111111111/control');
+  const identity = signer.verify(seen.options.headers['x-omni-context']);
+  assert.equal(identity.tenantId, TENANT);
+  assert.deepEqual(JSON.parse(seen.options.body), { action: 'hold', on: false });
+  assert.deepEqual(result, { ok: true });
+});
+
 test('voice client maps upstream failures to a 502', async () => {
   const signer = createContextSigner('s'.repeat(40));
   const client = createVoiceGatewayClient({

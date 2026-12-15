@@ -19,5 +19,24 @@ export function createVoiceGatewayClient({
       if (!res.ok) throw new ValidationError(`voice gateway returned ${res.status}`, 502);
       return res.json();
     },
+    async control({ tenantId, actor, callId, action, target, cause, on }) {
+      const context = signer.issue({
+        tenantId, subject: actor || 'contact-center', roles: ['supervisor'],
+      });
+      const res = await fetchImpl(
+        `${base}/api/calls/${encodeURIComponent(callId)}/control`,
+        {
+          method: 'POST',
+          headers: {
+            'x-omni-context': context,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ action, target, cause, on }),
+          signal: AbortSignal.timeout(timeoutMs),
+        },
+      );
+      if (!res.ok) throw new ValidationError(`voice gateway returned ${res.status}`, 502);
+      return res.json();
+    },
   };
 }

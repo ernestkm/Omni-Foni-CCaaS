@@ -141,6 +141,20 @@ export function createContactCenterServer({
       tenantId: identity.tenantId, actor: identity.subject,
     }));
   });
+  router.post('/api/calls/:id/control', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!voiceClient) throw new ValidationError('voice gateway unavailable', 503);
+    const body = await readJson(req);
+    sendJson(res, 200, await voiceClient.control({
+      tenantId: identity.tenantId,
+      actor: identity.subject,
+      callId: req.params.id,
+      action: body.action,
+      target: body.target,
+      cause: body.cause,
+      on: body.on,
+    }));
+  });
   router.get('/api/supervisor/calls', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     if (!voiceClient) throw new ValidationError('voice gateway unavailable', 503);

@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  createContextSigner, createLogger, createMetrics, isUuid, requireAnyRole,
+  createContextSigner, createLogger, createMetrics, isUuid, readJson, requireAnyRole,
   sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
@@ -13,10 +13,11 @@ import { VoiceSession } from './session.js';
 import { OllamaClient } from './llm.js';
 import { VoiceStudioAdapterClient } from './adapter-client.js';
 import { EslClient } from './esl.js';
-import { createCallControl } from './call-control.js';
+import { buildEslCommand, createCallControl } from './call-control.js';
 import { createCallInventory } from './calls.js';
 
 const MEDIA_RE = /^\/media\/([0-9a-fA-F-]{36})$/;
+const CONTROL_RE = /^\/api\/calls\/([0-9a-fA-F-]{36})\/control$/;
 const HIGH_WATER = 1_000_000;
 
 function safeEqual(a, b) {
@@ -111,6 +112,28 @@ export function createVoiceGateway({
           limit: Number(url.searchParams.get('limit')) || 50,
         });
         return sendJson(res, 200, { calls });
+      } catch (err) {
+        return sendError(res, err);
+      }
+    }
+    if (req.method === 'POST' && CONTROL_RE.test(url.pathname)) {
+      try {
+        const raw = req.headers['x-omni-context'];
+        const identity = contextSigner.verify(Array.isArray(raw) ? raw[0] : raw);
+        requireAnyRole(identity, ['agent', 'supervisor', 'admin']);
+        const callId = url.pathname.match(CONTROL_RE)[1];
+        const body = await readJson(req, { limit: 16 * 1024 });
+        const command = buildEslCommand(body.action, callId, body);
+        if (!eslClient?.connected) {
+          return sendJson(res, 503, { error: 'ESL unavailable' });
+        }
+        const tenantReply = await eslClient.api(`uuid_getvar ${callId} omni_tenant_id`);
+        if (String(tenantReply?.body || '').trim() !== identity.tenantId) {
+          return sendJson(res, 404, { error: 'call not found' });
+        }
+        const reply = await eslClient.api(command);
+        if (reply?.ok === false) return sendJson(res, 502, { error: 'call control failed' });
+        return sendJson(res, 200, { ok: true, action: body.action });
       } catch (err) {
         return sendError(res, err);
       }

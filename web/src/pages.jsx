@@ -241,6 +241,17 @@ export function QueuesPage() {
     }
   }
 
+  async function control(call, action) {
+    try {
+      await api(`/platform/api/calls/${call.uuid}/control`, {
+        method: 'POST', body: { action },
+      });
+      await loadCalls();
+    } catch (err) {
+      setCallsError(err.message);
+    }
+  }
+
   useEffect(() => { load(); }, []);
 
   return (
@@ -259,7 +270,7 @@ export function QueuesPage() {
         {calls.length === 0 ? <p className="muted">No active calls.</p> : (
           <table className="cds--data-table">
             <thead>
-              <tr><th>Call</th><th>Direction</th><th>State</th><th>Destination</th><th>Caller</th></tr>
+              <tr><th>Call</th><th>Direction</th><th>State</th><th>Destination</th><th>Caller</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {calls.map((call) => (
@@ -269,6 +280,12 @@ export function QueuesPage() {
                   <td>{call.callstate}</td>
                   <td>{call.destination}</td>
                   <td>{call.callerNumber}</td>
+                  <td>
+                    <div className="row">
+                      <Button size="sm" kind="tertiary" onClick={() => control(call, 'hold')}>Hold</Button>
+                      <Button size="sm" kind="danger" onClick={() => control(call, 'hangup')}>Hang up</Button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
