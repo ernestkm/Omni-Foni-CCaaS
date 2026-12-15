@@ -33,6 +33,7 @@ export function loadConfig(env = process.env) {
     },
     supervisorCommandUrl: readString(env, 'VOICE_GATEWAY_CONTROL_URL', { fallback: undefined }),
     voiceGatewayUrl: readString(env, 'VOICE_GATEWAY_URL', { fallback: 'http://127.0.0.1:18102' }),
+    connectorsUrl: readString(env, 'CONNECTORS_URL', { fallback: 'http://127.0.0.1:18104' }),
     logLevel: readString(env, 'LOG_LEVEL', { fallback: 'info' }),
   };
 }

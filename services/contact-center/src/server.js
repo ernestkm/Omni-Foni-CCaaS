@@ -13,6 +13,7 @@ import { createIngest, assertWebhookSignature, buildOutboundReply } from './omni
 import { createSupervisor } from './supervisor.js';
 import { createWebhookDispatcher } from './webhooks.js';
 import { createVoiceGatewayClient } from './voice-client.js';
+import { createConnectorsClient } from './connectors-client.js';
 import { hydrateRouting } from './hydrate.js';
 
 function readRaw(req, limit = 1_000_000) {
@@ -55,6 +56,7 @@ export function createContactCenterServer({
   dispatchWebhook,
   supervisorFactory,
   voiceGateway,
+  connectors,
 } = {}) {
   const signer = createContextSigner(config.contextSecret);
   const verifier = config.oidc?.issuer && config.oidc?.jwksUrl
@@ -65,6 +67,9 @@ export function createContactCenterServer({
   const voiceSigner = createContextSigner(config.voiceContextSecret || config.contextSecret);
   const voiceClient = voiceGateway || (config.voiceGatewayUrl
     ? createVoiceGatewayClient({ baseUrl: config.voiceGatewayUrl, signer: voiceSigner })
+    : null);
+  const connectorsClient = connectors || (config.connectorsUrl
+    ? createConnectorsClient({ baseUrl: config.connectorsUrl, signer })
     : null);
 
   async function sendSupervisorCommand({ command, tenantId, actor }) {
@@ -170,6 +175,25 @@ export function createContactCenterServer({
         receivedAt: reply.receivedAt,
       },
     });
+  });
+  router.get('/api/contacts/lookup', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!connectorsClient) throw new ValidationError('connectors unavailable', 503);
+    const email = req.query.get('email') || undefined;
+    const phone = req.query.get('phone') || undefined;
+    const accountId = req.query.get('accountId') || undefined;
+    if (!email && !phone && !accountId) {
+      throw new ValidationError('one contact identifier is required');
+    }
+    const contact = await connectorsClient.lookup({
+      tenantId: identity.tenantId,
+      actor: identity.subject,
+      email,
+      phone,
+      accountId,
+    });
+    if (!contact) throw new ValidationError('contact not found', 404);
+    sendJson(res, 200, { contact });
   });
   router.get('/api/queues', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);

@@ -10,4 +10,5 @@ export {
 export { SUPERVISOR_ACTIONS, buildSupervisorCommand, createSupervisor } from './supervisor.js';
 export { assertAllowedWebhook, createWebhookDispatcher, signPayload } from './webhooks.js';
 export { createVoiceGatewayClient } from './voice-client.js';
+export { createConnectorsClient } from './connectors-client.js';
 export { createContactCenterServer, startContactCenter } from './server.js';

@@ -801,9 +801,26 @@ export function VoicemailPage() {
 export function MessagesPage() {
   const [messages, setMessages] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [contact, setContact] = useState(null);
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+
+  async function selectMessage(message) {
+    setSelected(message);
+    setContact(null);
+    const reference = message.contactRef || '';
+    if (!reference) return;
+    const query = reference.includes('@')
+      ? `email=${encodeURIComponent(reference)}`
+      : `phone=${encodeURIComponent(reference)}`;
+    try {
+      const result = await api(`/platform/api/contacts/lookup?${query}`);
+      setContact(result.contact || null);
+    } catch (err) {
+      if (err.status !== 404) setError(err.message);
+    }
+  }
 
   async function load() {
     setError('');
@@ -846,7 +863,7 @@ export function MessagesPage() {
             type="button"
             key={message.id}
             className={`list-item ${selected?.id === message.id ? 'active' : ''}`}
-            onClick={() => setSelected(message)}
+            onClick={() => selectMessage(message)}
           >
             <Tag type={message.direction === 'outbound' ? 'green' : 'blue'}>{message.channel}</Tag>
             <span>{message.contactRef || 'unknown'}</span>
@@ -872,6 +889,16 @@ export function MessagesPage() {
               <Tag type="gray">{selected.deliveryStatus || 'received'}</Tag>
               <code>{selected.externalId}</code>
             </div>
+            {contact ? (
+              <Tile className="approval">
+                <div className="row">
+                  <Tag type="teal">CRM match</Tag>
+                  <strong>{contact.display_name || 'Contact'}</strong>
+                </div>
+                {contact.email ? <span>{contact.email}</span> : null}
+                {contact.phone ? <span>{contact.phone}</span> : null}
+              </Tile>
+            ) : null}
             {selected.direction !== 'outbound' ? (
               <>
                 <TextArea
