@@ -175,8 +175,20 @@ export function WallboardPage() {
 export function QueuesPage() {
   const [queues, setQueues] = useState([]);
   const [agents, setAgents] = useState([]);
+  const [calls, setCalls] = useState([]);
   const [reservation, setReservation] = useState(null);
   const [error, setError] = useState('');
+  const [callsError, setCallsError] = useState('');
+
+  async function loadCalls() {
+    setCallsError('');
+    try {
+      const result = await api('/platform/api/calls/active');
+      setCalls(result.calls || []);
+    } catch (err) {
+      setCallsError(err.message);
+    }
+  }
 
   async function load() {
     setError('');
@@ -190,6 +202,7 @@ export function QueuesPage() {
     } catch (err) {
       setError(err.message);
     }
+    await loadCalls();
   }
 
   async function dequeue(queueId) {
@@ -234,6 +247,31 @@ export function QueuesPage() {
         {reservation ? <Button size="sm" kind="danger" onClick={release}>Release reservation</Button> : null}
       </div>
       <ErrorNote error={error} onClose={() => setError('')} />
+      <section className="panel">
+        <div className="row">
+          <h2>Active calls</h2>
+          <Button size="sm" kind="tertiary" onClick={loadCalls}>Refresh</Button>
+        </div>
+        <ErrorNote error={callsError} onClose={() => setCallsError('')} />
+        {calls.length === 0 ? <p className="muted">No active calls.</p> : (
+          <table className="cds--data-table">
+            <thead>
+              <tr><th>Call</th><th>Direction</th><th>State</th><th>Destination</th><th>Caller</th></tr>
+            </thead>
+            <tbody>
+              {calls.map((call) => (
+                <tr key={call.uuid}>
+                  <td>{call.uuid.slice(0, 8)}</td>
+                  <td>{call.direction}</td>
+                  <td>{call.callstate}</td>
+                  <td>{call.destination}</td>
+                  <td>{call.callerNumber}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
       <div className="split">
         <section className="panel">
           <h2>Queues</h2>

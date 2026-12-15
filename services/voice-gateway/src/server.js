@@ -3,7 +3,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
-  createContextSigner, createLogger, createMetrics, isUuid, sendJson,
+  createContextSigner, createLogger, createMetrics, isUuid, requireAnyRole,
+  sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createMediaBridge } from './media.js';
@@ -13,6 +14,7 @@ import { OllamaClient } from './llm.js';
 import { VoiceStudioAdapterClient } from './adapter-client.js';
 import { EslClient } from './esl.js';
 import { createCallControl } from './call-control.js';
+import { createCallInventory } from './calls.js';
 
 const MEDIA_RE = /^\/media\/([0-9a-fA-F-]{36})$/;
 const HIGH_WATER = 1_000_000;
@@ -64,6 +66,7 @@ export function createVoiceGateway({
     host: config.esl.host, port: config.esl.port, password: config.esl.password,
   }) : null);
   const callControl = createCallControl({ esl: eslClient, logger });
+  const callInventory = createCallInventory({ esl: eslClient });
 
   function makeSession({ callId, tenantId, output }) {
     if (sessionFactory) return sessionFactory({ callId, tenantId, output, logger });
@@ -97,6 +100,20 @@ export function createVoiceGateway({
     if (req.method === 'GET' && url.pathname === '/metrics') {
       res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' });
       return res.end(metrics.render());
+    }
+    if (req.method === 'GET' && url.pathname === '/api/calls') {
+      try {
+        const raw = req.headers['x-omni-context'];
+        const identity = contextSigner.verify(Array.isArray(raw) ? raw[0] : raw);
+        requireAnyRole(identity, ['agent', 'supervisor', 'admin']);
+        const calls = await callInventory.list({
+          tenantId: identity.tenantId,
+          limit: Number(url.searchParams.get('limit')) || 50,
+        });
+        return sendJson(res, 200, { calls });
+      } catch (err) {
+        return sendError(res, err);
+      }
     }
     return sendJson(res, 404, { error: 'not found' });
   });

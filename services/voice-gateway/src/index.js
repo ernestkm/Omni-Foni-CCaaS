@@ -12,4 +12,5 @@ export { EslClient, createEslParser } from './esl.js';
 export { OllamaClient } from './llm.js';
 export { VoiceStudioAdapterClient } from './adapter-client.js';
 export { VoiceSession } from './session.js';
+export { createCallInventory, maskNumber, parseChannels } from './calls.js';
 export { createVoiceGateway, startGateway } from './server.js';

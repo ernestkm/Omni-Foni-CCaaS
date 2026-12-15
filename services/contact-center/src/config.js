@@ -10,7 +10,9 @@ export function loadConfig(env = process.env) {
   return {
     production,
     port: readInt(env, 'PORT', { fallback: 18100, min: 1, max: 65535 }),
+    bindHost: readString(env, 'BIND_HOST', { fallback: '0.0.0.0' }),
     contextSecret,
+    voiceContextSecret: readString(env, 'CALL_CONTEXT_SECRET', { fallback: contextSecret, min: 32 }),
     oidc: {
       issuer: readString(env, 'KEYCLOAK_ISSUER', { fallback: undefined }),
       jwksUrl: readString(env, 'KEYCLOAK_JWKS_URL', { fallback: undefined }),
@@ -30,6 +32,7 @@ export function loadConfig(env = process.env) {
       crmUrl: readString(env, 'CRM_WEBHOOK_URL', { fallback: undefined }),
     },
     supervisorCommandUrl: readString(env, 'VOICE_GATEWAY_CONTROL_URL', { fallback: undefined }),
+    voiceGatewayUrl: readString(env, 'VOICE_GATEWAY_URL', { fallback: 'http://127.0.0.1:18102' }),
     logLevel: readString(env, 'LOG_LEVEL', { fallback: 'info' }),
   };
 }

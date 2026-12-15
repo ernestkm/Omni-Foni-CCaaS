@@ -3,12 +3,28 @@
 #   docker compose -f infra/compose/docker-compose.voice.yml \
 #     -f infra/compose/docker-compose.host-services.yml --env-file .env.voice up -d
 services:
+  postgres:
+    networks:
+      - data_net
+      - host_access_net
+    ports:
+      - "127.0.0.1:15432:5432"
+
   ollama:
     networks:
       - ai_net
       - host_access_net
     ports:
       - "127.0.0.1:11434:11434"
+
+  contact-center:
+    network_mode: host
+    networks: !reset []
+    ports: !reset []
+    environment:
+      BIND_HOST: 127.0.0.1
+      DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD}@127.0.0.1:15432/omni
+      VOICE_GATEWAY_URL: http://127.0.0.1:18102
 
   voice-studio-adapter:
     network_mode: host

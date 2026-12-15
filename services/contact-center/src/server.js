@@ -11,6 +11,7 @@ import { createMemoryStore, createPostgresStore } from './store.js';
 import { createIngest, assertWebhookSignature } from './omnichannel.js';
 import { createSupervisor } from './supervisor.js';
 import { createWebhookDispatcher } from './webhooks.js';
+import { createVoiceGatewayClient } from './voice-client.js';
 
 function readRaw(req, limit = 1_000_000) {
   return new Promise((resolve, reject) => {
@@ -51,6 +52,7 @@ export function createContactCenterServer({
   resolver,
   dispatchWebhook,
   supervisorFactory,
+  voiceGateway,
 } = {}) {
   const signer = createContextSigner(config.contextSecret);
   const verifier = config.oidc?.issuer && config.oidc?.jwksUrl
@@ -58,6 +60,10 @@ export function createContactCenterServer({
   const resolve = resolver || createTenantResolver({ signer, verifier });
   const router = createRouter();
   const unsubscribe = routing.on((event) => wallboard.publish(event));
+  const voiceSigner = createContextSigner(config.voiceContextSecret || config.contextSecret);
+  const voiceClient = voiceGateway || (config.voiceGatewayUrl
+    ? createVoiceGatewayClient({ baseUrl: config.voiceGatewayUrl, signer: voiceSigner })
+    : null);
 
   async function sendSupervisorCommand({ command, tenantId, actor }) {
     if (!config.supervisorCommandUrl) {
@@ -127,6 +133,20 @@ export function createContactCenterServer({
     const reservations = routing.snapshot().reservations
       .filter((reservation) => reservation.tenantId === identity.tenantId);
     sendJson(res, 200, { reservations });
+  });
+  router.get('/api/calls/active', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!voiceClient) throw new ValidationError('voice gateway unavailable', 503);
+    sendJson(res, 200, await voiceClient.listActive({
+      tenantId: identity.tenantId, actor: identity.subject,
+    }));
+  });
+  router.get('/api/supervisor/calls', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    if (!voiceClient) throw new ValidationError('voice gateway unavailable', 503);
+    sendJson(res, 200, await voiceClient.listActive({
+      tenantId: identity.tenantId, actor: identity.subject,
+    }));
   });
   router.post('/api/queues', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
@@ -216,7 +236,7 @@ export function createContactCenterServer({
     start(port = config.port) {
       return new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(port, '0.0.0.0', () => resolve({
+        server.listen(port, config.bindHost || '0.0.0.0', () => resolve({
           server, port: server.address().port,
           close: () => new Promise((done) => { unsubscribe(); server.close(done); }),
         }));

@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createContextSigner } from '@omni/shared';
+import { createVoiceGatewayClient } from '../src/voice-client.js';
+
+const TENANT = '11111111-1111-1111-1111-111111111111';
+
+test('voice client sends a verifiable tenant-scoped context', async () => {
+  const signer = createContextSigner('s'.repeat(40));
+  let seen;
+  const client = createVoiceGatewayClient({
+    baseUrl: 'http://voice.test/',
+    signer,
+    fetchImpl: async (url, options) => {
+      seen = { url, options };
+      return { ok: true, json: async () => ({ calls: [{ uuid: 'x' }] }) };
+    },
+  });
+  const result = await client.listActive({ tenantId: TENANT, actor: 'agent@example.test', limit: 10 });
+  assert.equal(seen.url, 'http://voice.test/api/calls?limit=10');
+  const identity = signer.verify(seen.options.headers['x-omni-context']);
+  assert.equal(identity.tenantId, TENANT);
+  assert.equal(identity.subject, 'agent@example.test');
+  assert.deepEqual(result, { calls: [{ uuid: 'x' }] });
+});
+
+test('voice client maps upstream failures to a 502', async () => {
+  const signer = createContextSigner('s'.repeat(40));
+  const client = createVoiceGatewayClient({
+    baseUrl: 'http://voice.test',
+    signer,
+    fetchImpl: async () => ({ ok: false, status: 503 }),
+  });
+  await assert.rejects(() => client.listActive({ tenantId: TENANT }), /503/);
+});
