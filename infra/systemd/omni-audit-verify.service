@@ -1,0 +1,13 @@
+[Unit]
+Description=Verify Omni-Foni audit hash chains
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/omni/voice-platform.env
+ExecStartPre=/bin/mkdir -p /var/lib/omni
+ExecStart=/usr/bin/node /opt/omni/scripts/verify-audit.js --manifest /var/lib/omni/audit-anchor.json
+Nice=10
+IOSchedulingClass=idle

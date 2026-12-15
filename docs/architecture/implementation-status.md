@@ -101,6 +101,10 @@ Gaps requiring work before production:
 
 - Penetration test and remediation.
 - SRTP enforcement, mTLS, and a secret manager.
+- PCI DSS scope: the platform is not PCI validated and has no payment-provider
+  handoff. Accepting cardholder data is out of scope until that exists.
+- Audit anchor manifests must be shipped off-host; the verifier writes them
+  locally.
 - POPIA/GDPR data-subject request process owned by the controller.
 - Legal review of licenses, recording consent, and AI use.
 - Incident response exercise.

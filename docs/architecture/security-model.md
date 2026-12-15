@@ -20,6 +20,9 @@ Rules:
   audio processing, masks DTMF, and never persists digits. A payment-provider
   handoff is not implemented; by default the collected digits are discarded
   after their length is logged.
+- Omni-Foni is not PCI DSS validated. Sensitive-input mode reduces exposure but
+  is not a PCI control. Cardholder data should not be accepted until a
+  validated payment-provider handoff is integrated.
 - Recordings are encrypted at rest, access-controlled by tenant, and deleted
   by a scheduled retention job. Deletion is audited.
 - No customer content is sent to a third-party model. Ollama and VoiceStudio

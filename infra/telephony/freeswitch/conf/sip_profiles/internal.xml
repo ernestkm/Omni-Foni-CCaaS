@@ -26,4 +26,9 @@
     <param name="challenge-realm" value="auto_from"/>
     <param name="manage-presence" value="true"/>
   </settings>
+  <variables>
+    <!-- Negotiate SRTP when the endpoint offers it. Set mandatory to reject
+         plaintext media, which also rejects non-SRTP endpoints. -->
+    <variable name="rtp_secure_media" value="optional"/>
+  </variables>
 </profile>
