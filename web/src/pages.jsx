@@ -181,6 +181,8 @@ export function QueuesPage() {
   const [agents, setAgents] = useState([]);
   const [calls, setCalls] = useState([]);
   const [reservation, setReservation] = useState(null);
+  const [supervisorCallId, setSupervisorCallId] = useState('');
+  const [superviseReason, setSuperviseReason] = useState('');
   const [error, setError] = useState('');
   const [callsError, setCallsError] = useState('');
 
@@ -253,6 +255,18 @@ export function QueuesPage() {
     }
   }
 
+  async function supervise(call, mode) {
+    try {
+      await api(`/platform/api/supervisor/calls/${call.uuid}/supervise`, {
+        method: 'POST',
+        body: { mode, supervisorCallId, reason: superviseReason },
+      });
+      setCallsError('');
+    } catch (err) {
+      setCallsError(err.message);
+    }
+  }
+
   useEffect(() => { load(); }, []);
 
   return (
@@ -266,6 +280,20 @@ export function QueuesPage() {
         <div className="row">
           <h2>Active calls</h2>
           <Button size="sm" kind="tertiary" onClick={loadCalls}>Refresh</Button>
+        </div>
+        <div className="row">
+          <TextInput
+            id="supervisor-call-id"
+            labelText="Supervisor call ID"
+            value={supervisorCallId}
+            onChange={(event) => setSupervisorCallId(event.target.value)}
+          />
+          <TextInput
+            id="supervise-reason"
+            labelText="Supervisor reason"
+            value={superviseReason}
+            onChange={(event) => setSuperviseReason(event.target.value)}
+          />
         </div>
         <ErrorNote error={callsError} onClose={() => setCallsError('')} />
         {calls.length === 0 ? <p className="muted">No active calls.</p> : (
@@ -285,6 +313,17 @@ export function QueuesPage() {
                     <div className="row">
                       <Button size="sm" kind="tertiary" onClick={() => control(call, 'hold')}>Hold</Button>
                       <Button size="sm" kind="danger" onClick={() => control(call, 'hangup')}>Hang up</Button>
+                      {['listen', 'whisper', 'barge'].map((mode) => (
+                        <Button
+                          key={mode}
+                          size="sm"
+                          kind="ghost"
+                          disabled={!supervisorCallId.trim() || superviseReason.trim().length < 3}
+                          onClick={() => supervise(call, mode)}
+                        >
+                          {mode}
+                        </Button>
+                      ))}
                     </div>
                   </td>
                 </tr>

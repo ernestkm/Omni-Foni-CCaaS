@@ -46,6 +46,33 @@ test('voice client sends call control with a signed context', async () => {
   assert.deepEqual(result, { ok: true });
 });
 
+test('voice client sends supervisor actions with a signed context', async () => {
+  const signer = createContextSigner('s'.repeat(40));
+  let seen;
+  const client = createVoiceGatewayClient({
+    baseUrl: 'http://voice.test',
+    signer,
+    fetchImpl: async (url, options) => {
+      seen = { url, options };
+      return { ok: true, json: async () => ({ ok: true }) };
+    },
+  });
+  const result = await client.supervise({
+    tenantId: TENANT,
+    actor: 'supervisor@example.test',
+    callId: '11111111-1111-1111-1111-111111111111',
+    supervisorCallId: '22222222-2222-2222-2222-222222222222',
+    mode: 'whisper',
+  });
+  assert.equal(seen.url, 'http://voice.test/api/calls/11111111-1111-1111-1111-111111111111/supervise');
+  const identity = signer.verify(seen.options.headers['x-omni-context']);
+  assert.equal(identity.tenantId, TENANT);
+  assert.deepEqual(JSON.parse(seen.options.body), {
+    mode: 'whisper', supervisorCallId: '22222222-2222-2222-2222-222222222222',
+  });
+  assert.deepEqual(result, { ok: true });
+});
+
 test('voice client maps upstream failures to a 502', async () => {
   const signer = createContextSigner('s'.repeat(40));
   const client = createVoiceGatewayClient({

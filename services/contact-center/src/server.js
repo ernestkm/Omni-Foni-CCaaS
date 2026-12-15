@@ -163,6 +163,31 @@ export function createContactCenterServer({
       tenantId: identity.tenantId, actor: identity.subject,
     }));
   });
+  router.post('/api/supervisor/calls/:callId/supervise', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    if (!voiceClient) throw new ValidationError('voice gateway unavailable', 503);
+    const body = await readJson(req);
+    if (typeof body.reason !== 'string' || body.reason.trim().length < 3) {
+      throw new ValidationError('a reason of at least 3 characters is required');
+    }
+    const result = await voiceClient.supervise({
+      tenantId: identity.tenantId,
+      actor: identity.subject,
+      callId: req.params.callId,
+      supervisorCallId: body.supervisorCallId,
+      mode: body.mode,
+    });
+    await store.appendAudit({
+      tenantId: identity.tenantId,
+      actor: identity.subject,
+      action: `supervisor.${String(body.mode).slice(0, 20)}`,
+      target: req.params.callId,
+      reason: body.reason.trim().slice(0, 200),
+      decision: 'allowed',
+      payload: { supervisorCallId: body.supervisorCallId },
+    });
+    sendJson(res, 200, result);
+  });
   router.post('/api/queues', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     const body = await readJson(req);

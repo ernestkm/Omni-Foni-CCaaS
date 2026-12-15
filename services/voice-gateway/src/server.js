@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import {
   createContextSigner, createLogger, createMetrics, isUuid, readJson, requireAnyRole,
-  sendError, sendJson,
+  requireEnum, requireUuid, sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createMediaBridge } from './media.js';
@@ -18,6 +18,7 @@ import { createCallInventory } from './calls.js';
 
 const MEDIA_RE = /^\/media\/([0-9a-fA-F-]{36})$/;
 const CONTROL_RE = /^\/api\/calls\/([0-9a-fA-F-]{36})\/control$/;
+const SUPERVISE_RE = /^\/api\/calls\/([0-9a-fA-F-]{36})\/supervise$/;
 const HIGH_WATER = 1_000_000;
 
 function safeEqual(a, b) {
@@ -112,6 +113,33 @@ export function createVoiceGateway({
           limit: Number(url.searchParams.get('limit')) || 50,
         });
         return sendJson(res, 200, { calls });
+      } catch (err) {
+        return sendError(res, err);
+      }
+    }
+    if (req.method === 'POST' && SUPERVISE_RE.test(url.pathname)) {
+      try {
+        const raw = req.headers['x-omni-context'];
+        const identity = contextSigner.verify(Array.isArray(raw) ? raw[0] : raw);
+        requireAnyRole(identity, ['supervisor', 'admin']);
+        const callId = url.pathname.match(SUPERVISE_RE)[1];
+        const body = await readJson(req, { limit: 16 * 1024 });
+        const mode = requireEnum(body.mode, 'mode', ['listen', 'whisper', 'barge']);
+        const supervisorCallId = requireUuid(body.supervisorCallId, 'supervisorCallId');
+        if (!eslClient?.connected) return sendJson(res, 503, { error: 'ESL unavailable' });
+
+        const tenantOf = async (uuid) => {
+          const reply = await eslClient.api(`uuid_getvar ${uuid} omni_tenant_id`);
+          return String(reply?.body || '').trim();
+        };
+        if (await tenantOf(callId) !== identity.tenantId
+          || await tenantOf(supervisorCallId) !== identity.tenantId) {
+          return sendJson(res, 404, { error: 'call not found' });
+        }
+        const flags = mode === 'whisper' ? ' w' : mode === 'barge' ? ' b' : '';
+        const reply = await eslClient.api(`eavesdrop ${callId} ${supervisorCallId}${flags}`);
+        if (reply?.ok === false) return sendJson(res, 502, { error: 'supervisor action failed' });
+        return sendJson(res, 200, { ok: true, mode });
       } catch (err) {
         return sendError(res, err);
       }
