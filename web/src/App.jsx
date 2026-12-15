@@ -11,12 +11,14 @@ import {
   KnowledgePage, MessagesPage, PbxPage, PostCallPage, QueuesPage, ReportsPage,
   SoftphonePage, SupervisorDashboardPage, VoicemailPage, WallboardPage, WorkflowsPage,
 } from './pages.jsx';
+import AgentDesktopPage from './agent-desktop.jsx';
 
 const WORKSPACES = [
   {
     id: 'agent',
     label: 'Agent',
     pages: [
+      ['desktop', 'Desktop'],
       ['inbox', 'Inbox'],
       ['copilot', 'Copilot'],
       ['messages', 'Messages'],
@@ -109,6 +111,7 @@ function PresenceControl() {
 
 function Page({ id }) {
   switch (id) {
+    case 'desktop': return <AgentDesktopPage />;
     case 'inbox': return <InboxPage />;
     case 'copilot': return <CopilotPage />;
     case 'messages': return <MessagesPage />;

@@ -127,3 +127,27 @@ Carbon workspace. The remaining work is depth and production assurance, not
 greenfield construction. The recommended next milestone is a verified
 two-way AI voice call and a real carrier trunk, followed by the security
 evidence work in section 5.
+
+## 8. Update: 2026-12-15 evening
+
+Since the matrix above:
+
+- Track B security: fixed client-IP trust, added agentic role checks, bounded
+  media WebSockets, removed FreeSWITCH default users, restricted trunk ACLs,
+  enforced connector approvals against the approval record, added an audit
+  chain verifier and anchor manifest, negotiated SRTP when offered, and
+  corrected the PCI claims and scope.
+- Product: QA scoring, extension DND and forwarding, recording consent
+  disclosure, conference rooms, durable callbacks, outbound delivery worker,
+  SBOM generation with a license gate, workflow intake UI, Copilot chat,
+  CRM screen-pop, voicemail playback, and a three-pane agent inbox.
+- Verification: 157 platform tests plus 5 core client-IP tests.
+
+Remaining release blockers:
+
+- A validated PCI payment handoff, or formal removal of card handling.
+- Mandatory SRTP and mTLS.
+- Off-host audit anchor storage.
+- External penetration test and remediation.
+- The P0 product gaps in `feature-parity-research.md`: real trunk, agent
+  desktop, video, MWI, outbound senders, callback dialer, and speech latency.

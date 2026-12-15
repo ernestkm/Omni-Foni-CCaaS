@@ -20,7 +20,7 @@
     "services:up": "docker compose up -d postgres keycloak",
     "db:reset": "node scripts/db-reset.js",
     "test": "node scripts/db-reset.js && node --test --test-concurrency=1 test/*.test.js",
-    "test:platform": "node --test --test-concurrency=1 packages/*/test/*.test.js services/*/test/*.test.js scripts/lib/*.test.js",
+    "test:platform": "node --test --test-concurrency=1 packages/*/test/*.test.js services/*/test/*.test.js scripts/lib/*.test.js web/test/*.test.js",
     "voice:up": "docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice up -d",
     "voice:down": "docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice down",
     "voice:logs": "docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice logs -f"
