@@ -543,6 +543,249 @@ export function PostCallPage() {
   );
 }
 
+export function PbxPage() {
+  const [domains, setDomains] = useState([]);
+  const [extensions, setExtensions] = useState([]);
+  const [ringGroups, setRingGroups] = useState([]);
+  const [domainName, setDomainName] = useState('pbx.omni.local');
+  const [domainContext, setDomainContext] = useState('default');
+  const [domainId, setDomainId] = useState('');
+  const [extension, setExtension] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [rgNumber, setRgNumber] = useState('');
+  const [rgName, setRgName] = useState('');
+  const [rgMembers, setRgMembers] = useState('');
+  const [rgStrategy, setRgStrategy] = useState('simultaneous');
+  const [created, setCreated] = useState(null);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    try {
+      const [domainResult, extensionResult, ringResult] = await Promise.all([
+        api('/pbx/api/pbx/domains'),
+        api('/pbx/api/pbx/extensions'),
+        api('/pbx/api/pbx/ring-groups'),
+      ]);
+      setDomains(domainResult.domains || []);
+      setExtensions(extensionResult.extensions || []);
+      setRingGroups(ringResult.ringGroups || []);
+      if (!domainId && domainResult.domains?.[0]) setDomainId(domainResult.domains[0].id);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function createDomain() {
+    try {
+      await api('/pbx/api/pbx/domains', {
+        method: 'POST', body: { name: domainName, context: domainContext },
+      });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function createExtension() {
+    try {
+      const result = await api('/pbx/api/pbx/extensions', {
+        method: 'POST',
+        body: { domainId, extension, displayName },
+      });
+      setCreated(result);
+      setExtension('');
+      setDisplayName('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function createRingGroup() {
+    try {
+      await api('/pbx/api/pbx/ring-groups', {
+        method: 'POST',
+        body: {
+          domainId,
+          number: rgNumber,
+          name: rgName,
+          strategy: rgStrategy,
+          members: rgMembers.split(',').map((member) => member.trim()).filter(Boolean),
+        },
+      });
+      setRgNumber('');
+      setRgName('');
+      setRgMembers('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  const domainSelect = (
+    <label className="field">
+      <span>Domain</span>
+      <select
+        className="cds--select-input"
+        value={domainId}
+        onChange={(event) => setDomainId(event.target.value)}
+      >
+        {domains.map((domain) => (
+          <option key={domain.id} value={domain.id}>{domain.name}</option>
+        ))}
+      </select>
+    </label>
+  );
+
+  return (
+    <div className="stack">
+      <ErrorNote error={error} onClose={() => setError('')} />
+      {created ? (
+        <Tile className="approval">
+          <div className="row">
+            <strong>Extension {created.extension}</strong>
+            <Tag type="green">{created.domain}</Tag>
+          </div>
+          <p>SIP password, shown once:</p>
+          <code>{created.password}</code>
+          <div className="row">
+            <Button
+              size="sm"
+              onClick={() => navigator.clipboard?.writeText(created.password)}
+            >
+              Copy
+            </Button>
+            <Button size="sm" kind="ghost" onClick={() => setCreated(null)}>Dismiss</Button>
+          </div>
+        </Tile>
+      ) : null}
+
+      <div className="split">
+        <section className="panel">
+          <h2>Domains</h2>
+          <TextInput
+            id="domain-name"
+            labelText="SIP domain"
+            value={domainName}
+            onChange={(event) => setDomainName(event.target.value)}
+          />
+          <TextInput
+            id="domain-context"
+            labelText="Dialplan context"
+            value={domainContext}
+            onChange={(event) => setDomainContext(event.target.value)}
+          />
+          <Button size="sm" onClick={createDomain} disabled={!domainName.trim()}>
+            Create domain
+          </Button>
+          <table className="cds--data-table">
+            <thead><tr><th>Domain</th><th>Context</th></tr></thead>
+            <tbody>
+              {domains.map((domain) => (
+                <tr key={domain.id}><td>{domain.name}</td><td>{domain.context}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          {domains.length === 0 ? <p className="muted">No domains yet.</p> : null}
+        </section>
+
+        <section className="panel">
+          <h2>Extensions</h2>
+          {domainSelect}
+          <TextInput
+            id="extension"
+            labelText="Extension"
+            value={extension}
+            onChange={(event) => setExtension(event.target.value)}
+          />
+          <TextInput
+            id="extension-name"
+            labelText="Display name"
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+          />
+          <Button
+            size="sm"
+            onClick={createExtension}
+            disabled={!domainId || !extension.trim() || !displayName.trim()}
+          >
+            Create extension
+          </Button>
+          <table className="cds--data-table">
+            <thead><tr><th>Extension</th><th>Name</th><th>Domain</th></tr></thead>
+            <tbody>
+              {extensions.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.extension}</td><td>{row.displayName}</td><td>{row.domain}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {extensions.length === 0 ? <p className="muted">No extensions yet.</p> : null}
+        </section>
+      </div>
+
+      <section className="panel">
+        <h2>Ring groups</h2>
+        <div className="row">
+          {domainSelect}
+          <TextInput
+            id="rg-number"
+            labelText="Number"
+            value={rgNumber}
+            onChange={(event) => setRgNumber(event.target.value)}
+          />
+          <TextInput
+            id="rg-name"
+            labelText="Name"
+            value={rgName}
+            onChange={(event) => setRgName(event.target.value)}
+          />
+          <TextInput
+            id="rg-members"
+            labelText="Members, comma separated"
+            value={rgMembers}
+            onChange={(event) => setRgMembers(event.target.value)}
+          />
+          <label className="field">
+            <span>Strategy</span>
+            <select
+              className="cds--select-input"
+              value={rgStrategy}
+              onChange={(event) => setRgStrategy(event.target.value)}
+            >
+              <option value="simultaneous">Simultaneous</option>
+              <option value="sequential">Sequential</option>
+            </select>
+          </label>
+          <Button
+            size="sm"
+            onClick={createRingGroup}
+            disabled={!domainId || !rgNumber.trim() || !rgName.trim() || !rgMembers.trim()}
+          >
+            Create ring group
+          </Button>
+        </div>
+        <table className="cds--data-table">
+          <thead><tr><th>Number</th><th>Name</th><th>Strategy</th><th>Members</th></tr></thead>
+          <tbody>
+            {ringGroups.map((group) => (
+              <tr key={group.id}>
+                <td>{group.number}</td><td>{group.name}</td>
+                <td>{group.strategy}</td><td>{(group.members || []).join(', ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {ringGroups.length === 0 ? <p className="muted">No ring groups yet.</p> : null}
+      </section>
+    </div>
+  );
+}
+
 export function AiConsolePage() {
   const [event, setEvent] = useState('call.completed');
   const [text, setText] = useState('Where is my order?');

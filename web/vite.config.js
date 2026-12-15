@@ -16,6 +16,10 @@ export default defineConfig({
         target: 'http://127.0.0.1:18101',
         rewrite: (path) => path.replace(/^\/ai/, ''),
       },
+      '/pbx': {
+        target: 'http://127.0.0.1:18105',
+        rewrite: (path) => path.replace(/^\/pbx/, ''),
+      },
     },
   },
   build: {

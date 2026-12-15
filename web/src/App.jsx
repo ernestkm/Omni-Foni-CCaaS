@@ -1,25 +1,59 @@
 import { useEffect, useState } from 'react';
 import {
-  Button, Header, HeaderGlobalBar, HeaderMenuItem, HeaderName, HeaderNavigation,
-  InlineNotification, Loading, Tag,
+  Button, Header, HeaderGlobalBar, HeaderName, InlineNotification, Loading, Tag,
 } from '@carbon/react';
 import {
   getClaims, getToken, handleRedirect, signIn, signOut,
 } from './auth.js';
 import {
-  AiConsolePage, ApprovalsPage, InboxPage, KnowledgePage, PostCallPage, QueuesPage,
-  WallboardPage,
+  AiConsolePage, ApprovalsPage, InboxPage, KnowledgePage, PbxPage, PostCallPage,
+  QueuesPage, WallboardPage,
 } from './pages.jsx';
 
-const PAGES = [
-  ['inbox', 'Inbox'],
-  ['wallboard', 'Wallboard'],
-  ['queues', 'Queues'],
-  ['approvals', 'Approvals'],
-  ['knowledge', 'Knowledge'],
-  ['postcall', 'Post Call'],
-  ['ai', 'AI Console'],
+const WORKSPACES = [
+  {
+    id: 'agent',
+    label: 'Agent',
+    pages: [
+      ['inbox', 'Inbox'],
+      ['wallboard', 'Wallboard'],
+      ['knowledge', 'Knowledge'],
+      ['postcall', 'Post Call'],
+    ],
+  },
+  {
+    id: 'supervisor',
+    label: 'Supervisor',
+    pages: [
+      ['queues', 'Queues'],
+      ['approvals', 'Approvals'],
+    ],
+  },
+  {
+    id: 'admin',
+    label: 'Admin',
+    pages: [
+      ['pbx', 'PBX'],
+      ['ai', 'AI Console'],
+    ],
+  },
 ];
+
+const ALL_PAGES = WORKSPACES.flatMap((workspace) => workspace.pages);
+
+function Page({ id }) {
+  switch (id) {
+    case 'inbox': return <InboxPage />;
+    case 'wallboard': return <WallboardPage />;
+    case 'queues': return <QueuesPage />;
+    case 'approvals': return <ApprovalsPage />;
+    case 'knowledge': return <KnowledgePage />;
+    case 'postcall': return <PostCallPage />;
+    case 'pbx': return <PbxPage />;
+    case 'ai': return <AiConsolePage />;
+    default: return null;
+  }
+}
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -73,46 +107,58 @@ export default function App() {
   }
 
   const claims = getClaims();
-  const current = PAGES.find(([id]) => id === page);
+  const roles = Array.isArray(claims?.roles) ? claims.roles : [];
+  const isAdmin = roles.includes('admin');
+  const isSupervisor = isAdmin || roles.includes('supervisor');
+  const workspaces = WORKSPACES.filter((workspace) => (
+    workspace.id === 'agent'
+    || (workspace.id === 'supervisor' && isSupervisor)
+    || (workspace.id === 'admin' && isAdmin)
+  ));
+  const allowed = new Set(workspaces.flatMap((workspace) => workspace.pages.map(([id]) => id)));
+  const activePage = allowed.has(page) ? page : 'inbox';
+  const current = ALL_PAGES.find(([id]) => id === activePage);
 
   return (
     <>
       <Header aria-label="Omni-Foni CCaaS">
         <HeaderName href="/" prefix="Omni-Foni">CCaaS</HeaderName>
-        <HeaderNavigation aria-label="Platform">
-          {PAGES.map(([id, label]) => (
-            <HeaderMenuItem
-              key={id}
-              href={`#${id}`}
-              isCurrentPage={page === id}
-              onClick={(event) => { event.preventDefault(); setPage(id); }}
-            >
-              {label}
-            </HeaderMenuItem>
-          ))}
-        </HeaderNavigation>
         <HeaderGlobalBar>
           <span className="header-meta">
             {(claims?.tenant_id || 'tenant').slice(0, 8)}
             {' · '}
-            {(claims?.roles || []).join(', ') || 'no roles'}
+            {roles.join(', ') || 'no roles'}
           </span>
-          <button type="button" className="signout" onClick={signOut}>Sign out</button>
+          <button type="button" className="signout" onClick={() => signOut()}>Sign out</button>
         </HeaderGlobalBar>
       </Header>
-      <main className="page">
-        <div className="page-head">
-          <h1>{current?.[1] || 'Workspace'}</h1>
-          <Tag type="gray">{claims?.tenant_id || 'tenant'}</Tag>
-        </div>
-        {page === 'inbox' ? <InboxPage /> : null}
-        {page === 'wallboard' ? <WallboardPage /> : null}
-        {page === 'queues' ? <QueuesPage /> : null}
-        {page === 'approvals' ? <ApprovalsPage /> : null}
-        {page === 'knowledge' ? <KnowledgePage /> : null}
-        {page === 'postcall' ? <PostCallPage /> : null}
-        {page === 'ai' ? <AiConsolePage /> : null}
-      </main>
+      <div className="shell">
+        <nav className="sidebar" aria-label="Workspaces">
+          {workspaces.map((workspace) => (
+            <div key={workspace.id} className="nav-group">
+              <h2>{workspace.label}</h2>
+              {workspace.pages.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`nav-item ${activePage === id ? 'active' : ''}`}
+                  aria-current={activePage === id ? 'page' : undefined}
+                  onClick={() => setPage(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <main className="page">
+          <div className="page-head">
+            <h1>{current?.[1] || 'Workspace'}</h1>
+            <Tag type="gray">{claims?.tenant_id || 'tenant'}</Tag>
+          </div>
+          <Page id={activePage} />
+        </main>
+      </div>
     </>
   );
 }
