@@ -53,7 +53,7 @@ function systemExtensions(context) {
   if (context === 'public') {
     return `    <extension name="system-public-inbound">
       <condition field="destination_number" expression="^(\\d+)$">
-        <action application="transfer" data="$1 XML default"/>
+        <action application="transfer" data="\${destination_number} XML default"/>
       </condition>
     </extension>`;
   }
