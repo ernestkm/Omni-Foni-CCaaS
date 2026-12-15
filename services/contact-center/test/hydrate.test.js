@@ -26,7 +26,7 @@ test('queue and agent configuration survives a routing engine restart', async ()
   const second = createRoutingEngine();
   const restored = hydrateRouting({ routing: second, snapshot });
   assert.deepEqual(restored, {
-    queues: 1, agents: 1, waiting: 0, reservations: 0,
+    queues: 1, agents: 1, waiting: 0, reservations: 0, callbacks: 0,
   });
 
   const state = second.snapshot();
@@ -47,20 +47,28 @@ test('waiting items and reservations are restored after a restart', async () => 
   await store.saveQueue(first.snapshot().queues[0]);
   await store.saveAgent(first.snapshot().agents[0]);
 
-  const waiting = first.enqueue({ tenantId: TENANT, queueId: QUEUE, priority: 3 });
+  const waiting = first.enqueue({
+    tenantId: TENANT, queueId: QUEUE, priority: 3, callbackAllowed: true,
+  });
   first.enqueue({ tenantId: TENANT, queueId: QUEUE, priority: 1 });
   const reserved = first.dequeue(QUEUE);
   await store.saveWaitingItem(waiting);
   await store.saveReservation(reserved.reservation);
+  const callback = first.requestCallback({
+    itemId: waiting.id, contactRef: '+27820000000', scheduledAt: 2_000_000,
+  });
+  await store.saveCallback(callback);
 
   const snapshot = await store.loadRoutingSnapshot();
   const second = createRoutingEngine();
   const restored = hydrateRouting({ routing: second, snapshot: { ...(await store.loadConfigSnapshot()), ...snapshot } });
   assert.equal(restored.waiting, 1);
   assert.equal(restored.reservations, 1);
+  assert.equal(restored.callbacks, 1);
   const state = second.snapshot();
   assert.equal(state.queues[0].waiting, 1);
   assert.equal(state.reservations.length, 1);
+  assert.equal(state.callbacks.length, 1);
   assert.equal(state.agents[0].load, 1);
 });
 
@@ -91,7 +99,7 @@ test('an empty snapshot leaves the engine unchanged', () => {
   const routing = createRoutingEngine();
   const restored = hydrateRouting({ routing, snapshot: { queues: [], agents: [] } });
   assert.deepEqual(restored, {
-    queues: 0, agents: 0, waiting: 0, reservations: 0,
+    queues: 0, agents: 0, waiting: 0, reservations: 0, callbacks: 0,
   });
   assert.deepEqual(routing.snapshot().queues, []);
 });

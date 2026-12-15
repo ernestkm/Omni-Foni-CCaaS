@@ -7,11 +7,21 @@ export function createMemoryStore() {
   const agents = new Map();
   const waitingItems = new Map();
   const reservations = new Map();
+  const callbacks = new Map();
   return {
     queues,
     agents,
     waitingItems,
     reservations,
+    callbacks,
+    async saveCallback(callback) {
+      callbacks.set(callback.id, { ...callback, status: callback.status || 'scheduled' });
+      return callback;
+    },
+    async closeCallback({ tenantId, callbackId, status = 'cancelled' }) {
+      const row = callbacks.get(callbackId);
+      if (row && row.tenantId === tenantId) row.status = status;
+    },
     async saveWaitingItem(item) {
       waitingItems.set(item.id, item);
       return item;
@@ -32,6 +42,7 @@ export function createMemoryStore() {
       return {
         waiting: [...waitingItems.values()],
         reservations: [...reservations.values()].filter((row) => row.status === 'active'),
+        callbacks: [...callbacks.values()].filter((row) => row.status === 'scheduled'),
       };
     },
     async saveQueue(queue) {
@@ -130,9 +141,33 @@ export function createPostgresStore({ pool }) {
         );
       });
     },
+    async saveCallback(callback) {
+      return withTenant(pool, callback.tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO cc_callbacks
+             (id, tenant_id, item_id, queue_id, contact_ref, scheduled_at, status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
+           ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status
+           RETURNING *`,
+          [
+            callback.id, callback.tenantId, callback.itemId, callback.queueId,
+            callback.contactRef, callback.scheduledAt, callback.status || 'scheduled',
+          ],
+        );
+        return rows[0];
+      });
+    },
+    async closeCallback({ tenantId, callbackId, status = 'cancelled' }) {
+      return withTenant(pool, tenantId, async (client) => {
+        await client.query(
+          'UPDATE cc_callbacks SET status = $3 WHERE tenant_id = $1 AND id = $2',
+          [tenantId, callbackId, status],
+        );
+      });
+    },
     async loadRoutingSnapshot() {
       const { rows } = await pool.query('SELECT cc_routing_snapshot() AS snapshot');
-      return rows[0]?.snapshot || { waiting: [], reservations: [] };
+      return rows[0]?.snapshot || { waiting: [], reservations: [], callbacks: [] };
     },
     async saveQueue(queue) {
       return withTenant(pool, queue.tenantId, async (client) => {

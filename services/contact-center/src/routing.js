@@ -253,7 +253,9 @@ export function createRoutingEngine({
       emit('queue.callback_scheduled', { callbackId: id, itemId });
       return callbacks.get(id);
     },
-    restore({ waiting: items = [], reservations: rows = [] } = {}) {
+    restore({
+      waiting: items = [], reservations: rows = [], callbacks: callbackRows = [],
+    } = {}) {
       for (const item of items) {
         const list = waiting.get(item.queueId) || [];
         if (!list.some((row) => row.id === item.id)) list.push(item);
@@ -261,12 +263,25 @@ export function createRoutingEngine({
         waiting.set(item.queueId, list);
       }
       for (const reservation of rows) reservations.set(reservation.id, reservation);
+      for (const callback of callbackRows) callbacks.set(callback.id, callback);
       for (const agent of agents.values()) agent.load = 0;
       for (const reservation of rows) {
         const agent = agents.get(reservation.agentId);
         if (agent) agent.load += 1;
       }
-      return { waiting: items.length, reservations: rows.length };
+      return {
+        waiting: items.length, reservations: rows.length, callbacks: callbackRows.length,
+      };
+    },
+    cancelCallback(callbackId, { tenantId } = {}) {
+      requireUuid(callbackId, 'callbackId');
+      const callback = callbacks.get(callbackId);
+      if (!callback || (tenantId && callback.tenantId !== tenantId)) {
+        throw new ValidationError('callback not found', 404);
+      }
+      callbacks.delete(callbackId);
+      emit('queue.callback_cancelled', { callbackId });
+      return callback;
     },
     snapshot() {
       return {

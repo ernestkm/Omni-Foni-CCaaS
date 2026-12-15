@@ -339,6 +339,7 @@ export function QueuesPage() {
   const [agentCapacity, setAgentCapacity] = useState('1');
   const [selectedQueue, setSelectedQueue] = useState(null);
   const [queueItems, setQueueItems] = useState([]);
+  const [callbacks, setCallbacks] = useState([]);
   const [error, setError] = useState('');
   const [callsError, setCallsError] = useState('');
 
@@ -355,16 +356,27 @@ export function QueuesPage() {
   async function load() {
     setError('');
     try {
-      const [queueResult, agentResult] = await Promise.all([
+      const [queueResult, agentResult, callbackResult] = await Promise.all([
         api('/platform/api/queues'),
         api('/platform/api/agents'),
+        api('/platform/api/callbacks'),
       ]);
       setQueues(queueResult.queues || []);
       setAgents(agentResult.agents || []);
+      setCallbacks(callbackResult.callbacks || []);
     } catch (err) {
       setError(err.message);
     }
     await loadCalls();
+  }
+
+  async function cancelCallback(callback) {
+    try {
+      await api(`/platform/api/callbacks/${callback.id}/cancel`, { method: 'POST' });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   async function dequeue(queueId) {
@@ -636,6 +648,27 @@ export function QueuesPage() {
           {agents.length === 0 ? <p className="muted">No agents registered.</p> : null}
         </section>
       </div>
+      <section className="panel">
+        <h2>Callbacks</h2>
+        <table className="cds--data-table">
+          <thead><tr><th>Contact</th><th>Scheduled</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            {callbacks.map((callback) => (
+              <tr key={callback.id}>
+                <td>{callback.contactRef}</td>
+                <td>{callback.scheduledAt ? new Date(callback.scheduledAt).toLocaleString() : ''}</td>
+                <td>{callback.status || 'scheduled'}</td>
+                <td>
+                  <Button size="sm" kind="danger" onClick={() => cancelCallback(callback)}>
+                    Cancel
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {callbacks.length === 0 ? <p className="muted">No callbacks scheduled.</p> : null}
+      </section>
       {selectedQueue ? (
         <section className="panel">
           <div className="row">

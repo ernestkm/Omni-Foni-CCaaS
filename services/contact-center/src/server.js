@@ -214,6 +214,29 @@ export function createContactCenterServer({
     if (!contact) throw new ValidationError('contact not found', 404);
     sendJson(res, 200, { contact });
   });
+  router.post('/api/callbacks', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const body = await readJson(req);
+    const scheduledAt = body.scheduledAt === undefined ? undefined : Number(body.scheduledAt);
+    if (scheduledAt !== undefined && !Number.isFinite(scheduledAt)) {
+      throw new ValidationError('scheduledAt must be epoch milliseconds');
+    }
+    const callback = routing.requestCallback({
+      itemId: requireUuid(body.itemId, 'itemId'),
+      contactRef: requireString(body.contactRef, 'contactRef', { max: 200 }),
+      scheduledAt,
+    });
+    await store.saveCallback?.(callback);
+    sendJson(res, 201, callback);
+  });
+  router.post('/api/callbacks/:id/cancel', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const callback = routing.cancelCallback(req.params.id, { tenantId: identity.tenantId });
+    await store.closeCallback?.({
+      tenantId: identity.tenantId, callbackId: req.params.id, status: 'cancelled',
+    });
+    sendJson(res, 200, callback);
+  });
   router.get('/api/queues', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const queues = routing.snapshot().queues

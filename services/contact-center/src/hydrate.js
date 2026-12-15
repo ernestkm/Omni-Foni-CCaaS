@@ -60,11 +60,25 @@ export function hydrateRouting({ routing, snapshot } = {}) {
     createdAt: Number(pick(row, 'created_at', 'createdAt')),
     status: row.status || 'active',
   }));
+  const callbackRows = (snapshot?.callbacks || []).map((row) => ({
+    id: row.id,
+    tenantId: pick(row, 'tenant_id', 'tenantId'),
+    itemId: pick(row, 'item_id', 'itemId'),
+    queueId: pick(row, 'queue_id', 'queueId'),
+    contactRef: pick(row, 'contact_ref', 'contactRef'),
+    scheduledAt: Number(pick(row, 'scheduled_at', 'scheduledAt')),
+    createdAt: Number(pick(row, 'created_at', 'createdAt')),
+    status: row.status || 'scheduled',
+  }));
   const runtime = routing.restore
-    ? routing.restore({ waiting, reservations })
-    : { waiting: 0, reservations: 0 };
+    ? routing.restore({ waiting, reservations, callbacks: callbackRows })
+    : { waiting: 0, reservations: 0, callbacks: 0 };
 
   return {
-    queues, agents, waiting: runtime.waiting, reservations: runtime.reservations,
+    queues,
+    agents,
+    waiting: runtime.waiting,
+    reservations: runtime.reservations,
+    callbacks: runtime.callbacks,
   };
 }
