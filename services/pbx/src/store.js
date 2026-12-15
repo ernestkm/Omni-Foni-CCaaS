@@ -6,11 +6,15 @@ export function createMemoryStore() {
   const extensions = [];
   const ringGroups = [];
   const ringMembers = [];
+  const ivrMenus = [];
+  const ivrOptions = [];
   return {
     domains,
     extensions,
     ringGroups,
     ringMembers,
+    ivrMenus,
+    ivrOptions,
     async createDomain({ tenantId, name, context }) {
       if (domains.some((domain) => domain.name === name)) {
         throw new ValidationError('domain already exists', 409);
@@ -86,6 +90,53 @@ export function createMemoryStore() {
         })
         .filter(Boolean);
     },
+    async createIvrMenu({
+      tenantId, domainId, number, name, greeting, timeoutSeconds, maxAttempts, options,
+    }) {
+      const domain = domains.find((row) => row.id === domainId && row.tenantId === tenantId);
+      if (!domain) throw new ValidationError('domain not found', 404);
+      if (ivrMenus.some((row) => row.domainId === domainId && row.number === number)) {
+        throw new ValidationError('IVR number already exists', 409);
+      }
+      const row = {
+        id: randomUUID(), tenantId, domainId, number, name, greeting,
+        timeoutSeconds, maxAttempts, enabled: true, createdAt: new Date().toISOString(),
+      };
+      ivrMenus.push(row);
+      options.forEach((option, position) => ivrOptions.push({
+        menuId: row.id, digit: option.digit, target: option.target, position,
+      }));
+      return { ...row, options };
+    },
+    async listIvrMenus(tenantId) {
+      return ivrMenus
+        .filter((row) => row.tenantId === tenantId)
+        .map((row) => ({
+          ...row,
+          options: ivrOptions
+            .filter((option) => option.menuId === row.id)
+            .sort((a, b) => a.position - b.position)
+            .map((option) => ({ digit: option.digit, target: option.target })),
+        }));
+    },
+    async ivrLookup({ context }) {
+      return ivrMenus
+        .filter((row) => row.enabled)
+        .map((row) => {
+          const domain = domains.find((entry) => entry.id === row.domainId);
+          if (!domain || (domain.context !== context && domain.name !== context)) return null;
+          return {
+            number: row.number, domainName: domain.name, context: domain.context,
+            greeting: row.greeting, timeoutSeconds: row.timeoutSeconds,
+            maxAttempts: row.maxAttempts,
+            options: ivrOptions
+              .filter((option) => option.menuId === row.id)
+              .sort((a, b) => a.position - b.position)
+              .map((option) => ({ digit: option.digit, target: option.target })),
+          };
+        })
+        .filter(Boolean);
+    },
     async directoryLookup({ domain, extension }) {
       const found = domains.find((row) => row.name === domain);
       if (!found) return null;
@@ -119,6 +170,12 @@ const extensionRow = (row) => row && {
   id: row.id, tenantId: row.tenant_id, domainId: row.domain_id,
   extension: row.extension, displayName: row.display_name, a1Hash: row.a1_hash,
   enabled: row.enabled, createdAt: row.created_at,
+};
+const ivrMenuRow = (row) => row && {
+  id: row.id, tenantId: row.tenant_id, domainId: row.domain_id, number: row.number,
+  name: row.name, greeting: row.greeting, timeoutSeconds: row.timeout_seconds,
+  maxAttempts: row.max_attempts, enabled: row.enabled, createdAt: row.created_at,
+  options: Array.isArray(row.options) ? row.options : undefined,
 };
 const ringGroupRow = (row) => row && {
   id: row.id, tenantId: row.tenant_id, domainId: row.domain_id, number: row.number,
@@ -212,6 +269,51 @@ export function createPostgresStore({ pool } = {}) {
       return rows.map((row) => ({
         number: row.number, domainName: row.domain_name, context: row.context,
         strategy: row.strategy, members: row.members,
+      }));
+    },
+    async createIvrMenu({
+      tenantId, domainId, number, name, greeting, timeoutSeconds, maxAttempts, options,
+    }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO pbx_ivr_menus
+             (tenant_id, domain_id, number, name, greeting, timeout_seconds, max_attempts)
+           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+          [tenantId, domainId, number, name, greeting, timeoutSeconds, maxAttempts],
+        );
+        const menu = rows[0];
+        for (let index = 0; index < options.length; index += 1) {
+          await client.query(
+            `INSERT INTO pbx_ivr_options (tenant_id, menu_id, digit, target, position)
+             VALUES ($1,$2,$3,$4,$5)`,
+            [tenantId, menu.id, options[index].digit, options[index].target, index],
+          );
+        }
+        return { ...ivrMenuRow(menu), options: [...options] };
+      });
+    },
+    async listIvrMenus(tenantId) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT m.*,
+                  coalesce(jsonb_agg(jsonb_build_object('digit', o.digit, 'target', o.target)
+                    ORDER BY o.position) FILTER (WHERE o.digit IS NOT NULL), '[]'::jsonb) AS options
+             FROM pbx_ivr_menus m
+             LEFT JOIN pbx_ivr_options o ON o.menu_id = m.id
+            WHERE m.tenant_id = $1
+            GROUP BY m.id
+            ORDER BY m.number`,
+          [tenantId],
+        );
+        return rows.map(ivrMenuRow);
+      });
+    },
+    async ivrLookup({ context }) {
+      const { rows } = await pool.query('SELECT * FROM pbx_ivr_lookup($1)', [context]);
+      return rows.map((row) => ({
+        number: row.number, domainName: row.domain_name, context: row.context,
+        greeting: row.greeting, timeoutSeconds: row.timeout_seconds,
+        maxAttempts: row.max_attempts, options: row.options,
       }));
     },
     async directoryLookup({ domain, extension }) {

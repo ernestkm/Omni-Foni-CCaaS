@@ -70,6 +70,17 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
   });
   assert.match(ring, /pbx-ring-3000/);
   assert.match(ring, /user\/1000@pbx\.omni\.local,user\/1001@pbx\.omni\.local/);
+
+  const ivr = renderDialplan({
+    context: 'default',
+    ivrs: [{
+      number: '5000', greeting: 'tone_stream://%(300,0,440)', timeoutSeconds: 5,
+      maxAttempts: 3, options: [{ digit: '1', target: '3000' }],
+    }],
+  });
+  assert.match(ivr, /play_and_get_digits/);
+  assert.match(ivr, /pbx-ivr-5000-1/);
+  assert.match(ivr, /transfer" data="3000 XML default/);
 });
 
 test('management APIs enforce roles and tenant isolation', async () => {
@@ -144,6 +155,57 @@ test('ring groups validate members, stay tenant-scoped, and render in the dialpl
     const xml = await dialplan.text();
     assert.match(xml, /pbx-ring-3000/);
     assert.match(xml, /user\/1000@pbx\.omni\.local,user\/1001@pbx\.omni\.local/);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+  }
+});
+
+test('IVR menus validate targets and render menu and option extensions', async () => {
+  const { app, base } = await boot();
+  try {
+    const admin = context(TENANT, ['admin']);
+    const agent = context(TENANT, ['agent']);
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+    await jsonCall(base, 'POST', '/api/pbx/extensions', admin, {
+      domainId: domain.json.id, extension: '1000', displayName: 'Agent One',
+    });
+    await jsonCall(base, 'POST', '/api/pbx/ring-groups', admin, {
+      domainId: domain.json.id, number: '3000', name: 'Support', members: ['1000'],
+    });
+
+    const invalid = await jsonCall(base, 'POST', '/api/pbx/ivr-menus', admin, {
+      domainId: domain.json.id, number: '5000', name: 'Main',
+      options: [{ digit: '1', target: '9999' }],
+    });
+    assert.equal(invalid.status, 400);
+
+    const created = await jsonCall(base, 'POST', '/api/pbx/ivr-menus', admin, {
+      domainId: domain.json.id, number: '5000', name: 'Main',
+      options: [{ digit: '1', target: '3000' }, { digit: '0', target: '1000' }],
+    });
+    assert.equal(created.status, 201);
+    assert.equal(created.json.options.length, 2);
+
+    const duplicate = await jsonCall(base, 'POST', '/api/pbx/ivr-menus', admin, {
+      domainId: domain.json.id, number: '5001', name: 'Other',
+      options: [{ digit: '1', target: '3000' }, { digit: '1', target: '1000' }],
+    });
+    assert.equal(duplicate.status, 400);
+
+    const listed = await jsonCall(base, 'GET', '/api/pbx/ivr-menus', agent);
+    assert.equal(listed.json.ivrMenus.length, 1);
+    const foreign = await jsonCall(base, 'GET', '/api/pbx/ivr-menus', context(OTHER, ['agent']));
+    assert.deepEqual(foreign.json.ivrMenus, []);
+
+    const dialplan = await fetch(`${base}/xml/dialplan?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'context=default&Caller-Destination-Number=5000',
+    });
+    const xml = await dialplan.text();
+    assert.match(xml, /play_and_get_digits/);
+    assert.match(xml, /pbx-ivr-5000-1/);
+    assert.match(xml, /transfer" data="3000 XML default/);
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
   }

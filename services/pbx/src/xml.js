@@ -39,7 +39,9 @@ ${entries}
 `;
 }
 
-export function renderDialplan({ context = 'default', extensions = [], ringGroups = [] }) {
+export function renderDialplan({
+  context = 'default', extensions = [], ringGroups = [], ivrs = [],
+}) {
   const extensionEntries = extensions.map((extension) => `    <extension name="pbx-${escapeXml(extension.extension)}">
       <condition field="destination_number" expression="^${escapeXml(extension.extension)}$">
         <action application="set" data="dialed_extension=${escapeXml(extension.extension)}"/>
@@ -59,7 +61,26 @@ export function renderDialplan({ context = 'default', extensions = [], ringGroup
       </condition>
     </extension>`;
   }).join('\n');
-  const entries = [extensionEntries, ringEntries].filter(Boolean).join('\n');
+  const ivrEntries = ivrs.map((ivr) => {
+    const tries = Number(ivr.maxAttempts) || 3;
+    const timeout = (Number(ivr.timeoutSeconds) || 5) * 1000;
+    const optionEntries = (ivr.options || []).map((option) => `    <extension name="pbx-ivr-${escapeXml(ivr.number)}-${escapeXml(option.digit)}">
+      <condition field="destination_number" expression="^ivr-${escapeXml(ivr.number)}-${escapeXml(option.digit)}$">
+        <action application="transfer" data="${escapeXml(option.target)} XML default"/>
+      </condition>
+    </extension>`).join('\n');
+    return `    <extension name="pbx-ivr-${escapeXml(ivr.number)}">
+      <condition field="destination_number" expression="^${escapeXml(ivr.number)}$">
+        <action application="answer"/>
+        <action application="sleep" data="300"/>
+        <action application="play_and_get_digits" data="1 1 ${tries} ${timeout} # ${escapeXml(ivr.greeting)} tone_stream://%(200,0,400) ivr_digit ^[0-9*#]$"/>
+        <action application="execute_extension" data="ivr-${escapeXml(ivr.number)}-\${ivr_digit} XML default"/>
+        <action application="hangup" data="NORMAL_CLEARING"/>
+      </condition>
+    </extension>
+${optionEntries}`;
+  }).join('\n');
+  const entries = [extensionEntries, ringEntries, ivrEntries].filter(Boolean).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <document type="freeswitch/xml">
   <section name="dialplan">

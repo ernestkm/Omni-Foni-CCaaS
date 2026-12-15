@@ -180,6 +180,58 @@ export function createPbxServer({
     sendJson(res, 200, { ringGroups: await store.listRingGroups(identity.tenantId) });
   });
 
+  router.post('/api/pbx/ivr-menus', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const body = await readJson(req);
+    const domainId = requireUuid(body.domainId, 'domainId');
+    const number = requireString(body.number, 'number', { max: 10 });
+    if (!/^[0-9]{2,10}$/.test(number)) throw new ValidationError('number must be 2-10 digits');
+    const name = requireString(body.name, 'name', { max: 100 });
+    const greeting = body.greeting
+      ? requireString(body.greeting, 'greeting', { max: 500 })
+      : 'tone_stream://%(300,0,440)';
+    const timeoutSeconds = body.timeoutSeconds ?? 5;
+    if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 60) {
+      throw new ValidationError('timeoutSeconds must be 1-60');
+    }
+    const maxAttempts = body.maxAttempts ?? 3;
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) {
+      throw new ValidationError('maxAttempts must be 1-10');
+    }
+    const digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '#'];
+    const options = requireArray(body.options, 'options', { min: 1, max: 12 }).map((option) => ({
+      digit: requireEnum(option.digit, 'digit', digits),
+      target: requireString(option.target, 'target', { max: 20 }),
+    }));
+    if (new Set(options.map((option) => option.digit)).size !== options.length) {
+      throw new ValidationError('option digits must be unique');
+    }
+    const domain = await store.getDomain({ tenantId: identity.tenantId, id: domainId });
+    if (!domain) throw new ValidationError('domain not found', 404);
+    const [extensions, ringGroups] = await Promise.all([
+      store.listExtensions(identity.tenantId), store.listRingGroups(identity.tenantId),
+    ]);
+    const targets = new Set([
+      ...extensions.filter((row) => row.domainId === domainId).map((row) => row.extension),
+      ...ringGroups.filter((row) => row.domainId === domainId).map((row) => row.number),
+    ]);
+    for (const option of options) {
+      if (!targets.has(option.target)) {
+        throw new ValidationError('option target is not an extension or ring group of this domain');
+      }
+    }
+    const menu = await store.createIvrMenu({
+      tenantId: identity.tenantId, domainId, number, name, greeting,
+      timeoutSeconds, maxAttempts, options,
+    });
+    sendJson(res, 201, menu);
+  });
+
+  router.get('/api/pbx/ivr-menus', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    sendJson(res, 200, { ivrMenus: await store.listIvrMenus(identity.tenantId) });
+  });
+
   async function xmlRequest(req, url) {
     requireXmlToken(req, url);
     if (req.method === 'POST') return readForm(req);
@@ -225,8 +277,14 @@ export function createPbxServer({
     const matches = all.filter((row) => row.extension === destination);
     const ringGroups = (await store.ringGroupLookup({ context }))
       .filter((group) => group.number === destination);
-    if (matches.length === 0 && ringGroups.length === 0) return emptyDocument('dialplan');
-    return renderDialplan({ context, extensions: matches, ringGroups });
+    const ivrs = (await store.ivrLookup({ context }))
+      .filter((menu) => menu.number === destination);
+    if (matches.length === 0 && ringGroups.length === 0 && ivrs.length === 0) {
+      return emptyDocument('dialplan');
+    }
+    return renderDialplan({
+      context, extensions: matches, ringGroups, ivrs,
+    });
   }
 
   router.get('/xml/dialplan', async (req, res) => sendXml(res, await dialplan(req)));
