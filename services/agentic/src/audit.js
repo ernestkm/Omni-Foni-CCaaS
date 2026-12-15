@@ -13,23 +13,17 @@ export function hashEntry(entry) {
   return createHash('sha256').update(canonical(entry)).digest('hex');
 }
 
-export function createAuditChain({ now = Date.now } = {}) {
-  let last = '0'.repeat(64);
-  let seq = 0;
-  const records = [];
-
+export function createHashChain({ initial = '0'.repeat(64) } = {}) {
+  let last = initial;
   return {
     append(record = {}) {
-      seq += 1;
-      const entry = { ...record, seq, at: now(), prev: last };
+      const entry = { ...record, prev: last };
       const hash = hashEntry(entry);
-      const stored = { ...entry, hash };
       last = hash;
-      records.push(stored);
-      return stored;
+      return { ...entry, hash };
     },
-    verify(entries = records) {
-      let prev = '0'.repeat(64);
+    verify(entries) {
+      let prev = initial;
       for (const entry of entries) {
         if (entry.prev !== prev) return false;
         const { hash, ...rest } = entry;
@@ -38,7 +32,26 @@ export function createAuditChain({ now = Date.now } = {}) {
       }
       return true;
     },
-    get records() { return [...records]; },
     get lastHash() { return last; },
+  };
+}
+
+export function createAuditChain({ now = Date.now } = {}) {
+  let seq = 0;
+  const records = [];
+  const chain = createHashChain();
+
+  return {
+    append(record = {}) {
+      seq += 1;
+      const entry = chain.append({ ...record, seq, at: now() });
+      records.push(entry);
+      return entry;
+    },
+    verify(entries = records) {
+      return createHashChain().verify(entries);
+    },
+    get records() { return [...records]; },
+    get lastHash() { return chain.lastHash; },
   };
 }

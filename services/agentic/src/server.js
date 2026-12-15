@@ -1,8 +1,9 @@
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
-  createContextSigner, createLogger, createMetrics, createOidcVerifier, createPool,
-  createRouter, createTenantResolver, readJson, requireAnyRole, sendError, sendJson,
+  ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
+  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, sendError,
+  sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createValidator } from './schemas.js';
@@ -10,11 +11,13 @@ import { createToolRegistry } from './tools.js';
 import { createApprovalStore } from './approvals.js';
 import { createAuditChain } from './audit.js';
 import { createOrchestrator } from './orchestrator.js';
+import { createPostgresApprovalStore, createPostgresAuditChain } from './persistence.js';
 import { createOllamaPlanner } from './planner.js';
 import { createHttpToolHandlers } from './tool-handlers.js';
 import {
-  createOllamaEmbed, createPgVectorStore, createRetriever,
+  createOllamaEmbed, createPgDocumentStore, createPgVectorStore, createRetriever,
 } from './rag.js';
+import { createIngestor } from './ingest.js';
 import { createWorkflowAdapter } from './workflow.js';
 
 export function createAgenticServer({
@@ -23,6 +26,7 @@ export function createAgenticServer({
   metrics = createMetrics(),
   orchestrator,
   approvals,
+  knowledge,
   resolver,
 } = {}) {
   if (!orchestrator) throw new Error('orchestrator is required');
@@ -42,7 +46,7 @@ export function createAgenticServer({
   });
   router.get('/api/agentic/approvals', async (req, res) => {
     const identity = await resolve(req);
-    sendJson(res, 200, { approvals: approvals.pending(identity.tenantId) });
+    sendJson(res, 200, { approvals: await approvals.pending(identity.tenantId) });
   });
   router.post('/api/agentic/approvals/:id/decide', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
@@ -72,6 +76,43 @@ export function createAgenticServer({
     metrics.observe('agentic_handle_ms', {}, Date.now() - started);
     metrics.inc('agentic_requests_total', { result: result.status });
     sendJson(res, 200, result);
+  });
+  router.post('/api/agentic/knowledge', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    if (!knowledge) throw new ValidationError('knowledge base unavailable', 503);
+    const body = await readJson(req, { limit: 6 * 1024 * 1024 });
+    const result = await knowledge.ingest({
+      tenantId: identity.tenantId,
+      title: body.title,
+      text: body.text,
+      mimeType: body.mimeType,
+      sourceUri: body.sourceUri,
+      metadata: body.metadata,
+    });
+    metrics.inc('knowledge_ingest_total', { duplicate: String(result.duplicate) });
+    sendJson(res, result.duplicate ? 200 : 201, result);
+  });
+  router.get('/api/agentic/knowledge', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!knowledge) throw new ValidationError('knowledge base unavailable', 503);
+    sendJson(res, 200, { documents: await knowledge.list(identity.tenantId) });
+  });
+  router.delete('/api/agentic/knowledge/:id', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    if (!knowledge) throw new ValidationError('knowledge base unavailable', 503);
+    sendJson(res, 200, await knowledge.remove({
+      tenantId: identity.tenantId, documentId: req.params.id,
+    }));
+  });
+  router.post('/api/agentic/knowledge/search', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!knowledge) throw new ValidationError('knowledge base unavailable', 503);
+    const body = await readJson(req, { limit: 64 * 1024 });
+    sendJson(res, 200, {
+      results: await knowledge.search({
+        tenantId: identity.tenantId, query: body.query, topK: body.topK,
+      }),
+    });
   });
 
   const server = http.createServer(async (req, res) => {
@@ -114,22 +155,30 @@ export async function startAgentic(options = {}) {
   const validator = createValidator();
   const handlers = createHttpToolHandlers({ endpoints: config.toolEndpoints, signer });
   let retriever;
+  let knowledge;
   if (pool) {
-    retriever = createRetriever({
-      embed: createOllamaEmbed({
-        baseUrl: config.ollama.url, model: config.ollama.embedModel, timeoutMs: config.ollama.timeoutMs,
-      }),
-      store: createPgVectorStore({ pool }),
-      topK: 5,
-      minScore: 0.2,
+    const embed = createOllamaEmbed({
+      baseUrl: config.ollama.url, model: config.ollama.embedModel, timeoutMs: config.ollama.timeoutMs,
     });
+    const vectorStore = createPgVectorStore({ pool });
+    const documentStore = createPgDocumentStore({ pool });
+    retriever = createRetriever({ embed, store: vectorStore, topK: 5, minScore: 0.2 });
+    const ingestor = createIngestor({
+      embed, vectorStore, documentStore, dimension: config.embeddingDim,
+    });
+    knowledge = {
+      ingest: (input) => ingestor.ingest(input),
+      remove: (input) => ingestor.remove(input),
+      list: (tenantId) => documentStore.list(tenantId),
+      search: ({ tenantId, query, topK }) => retriever.retrieve({ tenantId, query, topK }),
+    };
     handlers['kb.search'] = async (args, context) => retriever.retrieve({
-      tenantId: context.tenantId, query: args.query,
+      tenantId: context.tenantId, query: args.query, topK: args.topK,
     });
   }
   const tools = createToolRegistry({ validator, handlers });
-  const approvals = createApprovalStore();
-  const audit = createAuditChain();
+  const approvals = pool ? createPostgresApprovalStore({ pool }) : createApprovalStore();
+  const audit = pool ? createPostgresAuditChain({ pool }) : createAuditChain();
   const workflow = config.workflow.url && config.workflow.secret
     ? createWorkflowAdapter({
       webhookUrl: config.workflow.url,
@@ -140,7 +189,9 @@ export async function startAgentic(options = {}) {
   const orchestrator = createOrchestrator({
     planner, validator, tools, approvals, audit, retriever, workflow, logger,
   });
-  const app = createAgenticServer({ config, logger, metrics, orchestrator, approvals });
+  const app = createAgenticServer({
+    config, logger, metrics, orchestrator, approvals, knowledge,
+  });
   const running = await app.start();
   logger('info', 'agentic.started', { port: running.port, rag: Boolean(retriever) });
   return { ...running, app, pool, close: async () => { await running.close(); await pool?.end(); } };

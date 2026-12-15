@@ -8,9 +8,9 @@ Row-Level Security, web chat, agent inbox API, Keycloak identity, and
 append-only audit. Later blueprint phases (WhatsApp, email, voice, AI flows,
 Temporal, NATS, React/Carbon inbox) are deferred.
 
-- Proprietary software, Copyright (c) 2026 Hosted Cloud Services (Pty) Ltd.
-  Not MIT and not FOSS. No license is granted except under a separate written
-  agreement. Do not describe the project as open source.
+- Licensed AGPL-3.0, Copyright (c) 2026 Hosted Cloud Services (Pty) Ltd.
+  Network use of a modified version triggers the AGPL source-offer obligation.
+  Keep the LICENSE and NOTICE files intact.
 - Git: default branch `main`, remote `git@github.com:ernestkm/Omni-Foni-CCaaS.git`.
 - Never commit unless explicitly asked.
 - Plain JavaScript ESM, `"type": "module"`, Node >= 22. No build step, bundler,

@@ -2,26 +2,26 @@ import { randomUUID } from 'node:crypto';
 import { ValidationError, requireEnum, requireUuid } from '@omni/shared';
 import { redactPii } from './guardrails.js';
 
+export function approvalView(approval) {
+  return {
+    id: approval.id,
+    tenantId: approval.tenantId,
+    tool: approval.tool,
+    risk: approval.risk,
+    reason: approval.reason,
+    status: approval.status,
+    createdAt: approval.createdAt,
+    expiresAt: approval.expiresAt,
+    decidedAt: approval.decidedAt,
+    decidedBy: approval.decidedBy,
+    argsPreview: redactPii(JSON.stringify(approval.args)).slice(0, 500),
+  };
+}
+
 export function createApprovalStore({
   now = Date.now, ttlMs = 15 * 60_000, generateId = randomUUID,
 } = {}) {
   const items = new Map();
-
-  function view(approval) {
-    return {
-      id: approval.id,
-      tenantId: approval.tenantId,
-      tool: approval.tool,
-      risk: approval.risk,
-      reason: approval.reason,
-      status: approval.status,
-      createdAt: approval.createdAt,
-      expiresAt: approval.expiresAt,
-      decidedAt: approval.decidedAt,
-      decidedBy: approval.decidedBy,
-      argsPreview: redactPii(JSON.stringify(approval.args)).slice(0, 500),
-    };
-  }
 
   return {
     request({ tenantId, tool, args, reason, requestedBy, risk }) {
@@ -40,7 +40,7 @@ export function createApprovalStore({
         expiresAt: now() + ttlMs,
       };
       items.set(approval.id, approval);
-      return view(approval);
+      return approvalView(approval);
     },
     decide({ id, tenantId, decision, decidedBy, reason }) {
       requireUuid(id, 'approval id');
@@ -58,13 +58,13 @@ export function createApprovalStore({
       approval.decidedAt = now();
       approval.decidedBy = String(decidedBy || '').slice(0, 200);
       approval.decisionReason = String(reason || '').slice(0, 300);
-      return view(approval);
+      return approvalView(approval);
     },
     get(id, tenantId) {
       requireUuid(id, 'approval id');
       const approval = items.get(id);
       if (!approval || approval.tenantId !== tenantId) throw new ValidationError('approval not found', 404);
-      return view(approval);
+      return approvalView(approval);
     },
     take(id, tenantId) {
       requireUuid(id, 'approval id');
@@ -78,7 +78,7 @@ export function createApprovalStore({
       requireUuid(tenantId, 'tenantId');
       return [...items.values()]
         .filter((approval) => approval.tenantId === tenantId && approval.status === 'pending')
-        .map(view);
+        .map(approvalView);
     },
   };
 }

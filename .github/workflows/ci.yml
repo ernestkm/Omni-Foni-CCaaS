@@ -41,6 +41,18 @@ jobs:
       - name: Platform tests
         run: npm run test:platform
 
+      - name: Build web UI
+        run: npm run build -w @omni/web
+
+      - name: Secret scan
+        run: scripts/secret-scan.sh
+
+      - name: Dependency audit
+        run: npm audit --omit=dev
+
+      - name: Build platform image
+        run: docker build -f infra/docker/Dockerfile.platform -t omni-platform:ci .
+
       # Tests obtain agent/admin JWTs from the Keycloak token endpoint, so a JWKS stub is not enough.
       # The dev realm export provides the users, roles, and tenant_id claims the tests assert.
       - name: Start Keycloak with the dev realm

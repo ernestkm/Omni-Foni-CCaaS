@@ -83,6 +83,21 @@ test('router matches parameters and reports misses', () => {
   assert.equal(router.match('GET', '/calls'), null);
 });
 
+test('router dispatch exposes params on the request and the context', async () => {
+  const router = createRouter();
+  let seen;
+  router.get('/calls/:id', async (req, res, context) => {
+    seen = { fromRequest: req.params.id, fromContext: context.params.id };
+    res.end('ok');
+  });
+  const handled = await router.dispatch(
+    { method: 'GET', url: `/calls/${TENANT}`, headers: {} },
+    { end() {} },
+  );
+  assert.equal(handled, true);
+  assert.deepEqual(seen, { fromRequest: TENANT, fromContext: TENANT });
+});
+
 test('signed service context is tamper-evident and tenant-scoped', () => {
   let now = 1_000_000;
   const signer = createContextSigner('x'.repeat(40), { ttlMs: 1000, now: () => now });

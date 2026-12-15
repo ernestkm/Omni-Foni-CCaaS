@@ -43,7 +43,7 @@ export function createOrchestrator({
           }],
         });
       } catch (err) {
-        audit.append({
+        await audit.append({
           tenantId, actor, action: 'agentic.plan', decision: 'error',
           inputHash, error: String(err.message || err).slice(0, 300),
         });
@@ -52,7 +52,7 @@ export function createOrchestrator({
 
       const validated = validator.validatePlan(plan);
       if (!validated.ok) {
-        audit.append({
+        await audit.append({
           tenantId, actor, action: 'agentic.plan', decision: 'rejected',
           inputHash, reason: String(validated.errors).slice(0, 500),
           injection: injection.matches,
@@ -82,7 +82,7 @@ export function createOrchestrator({
             results.push({ tool: step.tool, status: 'error', reason: String(err.message || err).slice(0, 200) });
           }
         } else {
-          const approval = approvals.request({
+          const approval = await approvals.request({
             tenantId,
             tool: step.tool,
             args: step.args,
@@ -94,7 +94,7 @@ export function createOrchestrator({
         }
       }
 
-      const record = audit.append({
+      const record = await audit.append({
         tenantId,
         actor,
         action: 'agentic.plan',
@@ -134,31 +134,31 @@ export function createOrchestrator({
 
     async decideApproval({ tenantId, approvalId, decision, decidedBy, reason, actor }) {
       requireUuid(tenantId, 'tenantId');
-      const decided = approvals.decide({
+      const decided = await approvals.decide({
         id: approvalId, tenantId, decision, decidedBy, reason,
       });
       if (decision === 'reject') {
-        audit.append({
+        await audit.append({
           tenantId, actor: decidedBy || actor, action: 'agentic.approval',
           decision: 'rejected', approvalId, tool: decided.tool,
           reason: String(reason || '').slice(0, 300),
         });
         return { status: 'rejected' };
       }
-      const approval = approvals.take(approvalId, tenantId);
+      const approval = await approvals.take(approvalId, tenantId);
       try {
         const result = await tools.execute({
           name: approval.tool,
           args: approval.args,
           context: { tenantId, actor: decidedBy || actor, approved: true },
         });
-        audit.append({
+        await audit.append({
           tenantId, actor: decidedBy || actor, action: 'agentic.approval',
           decision: 'approved', approvalId, tool: approval.tool, result: 'executed',
         });
         return { status: 'executed', result };
       } catch (err) {
-        audit.append({
+        await audit.append({
           tenantId, actor: decidedBy || actor, action: 'agentic.approval',
           decision: 'approved', approvalId, tool: approval.tool, result: 'error',
           error: String(err.message || err).slice(0, 300),

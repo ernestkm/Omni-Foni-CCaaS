@@ -41,13 +41,14 @@ export function createRetriever({ embed, store, topK = 5, minScore = 0.2 } = {})
   if (typeof embed !== 'function') throw new Error('embed function is required');
   if (!store?.search) throw new Error('vector store is required');
   return {
-    async retrieve({ tenantId, query }) {
+    async retrieve({ tenantId, query, topK: requestedTopK }) {
       requireUuid(tenantId, 'tenantId');
+      const limit = Math.min(Math.max(Number(requestedTopK) || topK, 1), 20);
       const vector = await embed(String(query ?? '').slice(0, 2000));
-      const rows = await store.search({ tenantId, vector, topK });
+      const rows = await store.search({ tenantId, vector, topK: limit });
       return rows
         .filter((row) => row.tenant_id === tenantId && Number(row.score) >= minScore)
-        .slice(0, topK)
+        .slice(0, limit)
         .map((row) => ({
           id: row.id,
           documentId: row.document_id,
@@ -110,6 +111,98 @@ export function createPgVectorStore({ pool }) {
           [JSON.stringify(vector), tenantId, Math.min(Math.max(topK, 1), 20)],
         );
         return rows;
+      });
+    },
+    async remove({ tenantId, documentId }) {
+      requireUuid(tenantId, 'tenantId');
+      requireUuid(documentId, 'documentId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rowCount } = await client.query(
+          'DELETE FROM ai_knowledge_chunks WHERE tenant_id = $1 AND document_id = $2',
+          [tenantId, documentId],
+        );
+        return rowCount;
+      });
+    },
+  };
+}
+
+export function createPgDocumentStore({ pool }) {
+  if (!pool) throw new Error('pool is required');
+  return {
+    async findByChecksum({ tenantId, checksum }) {
+      requireUuid(tenantId, 'tenantId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          'SELECT * FROM ai_documents WHERE tenant_id = $1 AND checksum = $2',
+          [tenantId, checksum],
+        );
+        return rows[0] || null;
+      });
+    },
+    async save(document) {
+      requireUuid(document.tenantId, 'tenantId');
+      return withTenant(pool, document.tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO ai_documents
+             (id, tenant_id, title, source_uri, mime_type, checksum, status, chunk_count, metadata)
+           VALUES ($1,$2,$3,$4,$5,$6,'ready',$7,$8)
+           ON CONFLICT (tenant_id, checksum) DO UPDATE
+             SET title = EXCLUDED.title,
+                 source_uri = EXCLUDED.source_uri,
+                 mime_type = EXCLUDED.mime_type,
+                 status = 'ready',
+                 chunk_count = EXCLUDED.chunk_count,
+                 metadata = EXCLUDED.metadata,
+                 updated_at = now(),
+                 deleted_at = NULL
+           RETURNING *`,
+          [
+            document.id, document.tenantId, document.title, document.sourceUri || null,
+            document.mimeType, document.checksum, document.chunkCount, document.metadata || {},
+          ],
+        );
+        return rows[0];
+      });
+    },
+    async markDeleted({ tenantId, documentId }) {
+      requireUuid(tenantId, 'tenantId');
+      requireUuid(documentId, 'documentId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `UPDATE ai_documents
+              SET status = 'deleted', deleted_at = now(), updated_at = now()
+            WHERE tenant_id = $1 AND id = $2
+            RETURNING id, status, deleted_at`,
+          [tenantId, documentId],
+        );
+        return rows[0] || null;
+      });
+    },
+    async list(tenantId) {
+      requireUuid(tenantId, 'tenantId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT id, title, source_uri, mime_type, checksum, status, chunk_count, metadata,
+                  created_at, updated_at, deleted_at
+             FROM ai_documents
+            WHERE tenant_id = $1 AND status <> 'deleted'
+            ORDER BY created_at DESC
+            LIMIT 500`,
+          [tenantId],
+        );
+        return rows;
+      });
+    },
+    async get({ tenantId, documentId }) {
+      requireUuid(tenantId, 'tenantId');
+      requireUuid(documentId, 'documentId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          'SELECT * FROM ai_documents WHERE tenant_id = $1 AND id = $2',
+          [tenantId, documentId],
+        );
+        return rows[0] || null;
       });
     },
   };

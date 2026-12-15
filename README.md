@@ -148,10 +148,12 @@ docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice u
 Node-RED is the default workflow engine. n8n is optional and is not OSI-approved
 FOSS; see `docs/adr/0002-workflow-engine-license.md`.
 
-## Copyright
+## Copyright and license
 
-Copyright (c) 2026 Hosted Cloud Services (Pty) Ltd. All rights reserved.
+Copyright (c) 2026 Hosted Cloud Services (Pty) Ltd.
 Developed by Ernest Manamela for Hosted Cloud Services (Pty) Ltd.
 
-Proprietary and confidential. See `LICENSE` for the full notice. No license is
-granted except under a separate written agreement.
+Licensed under the GNU Affero General Public License, version 3 (AGPL-3.0).
+See `LICENSE` for the full text and `NOTICE` for attribution. If you modify this
+program and run it as a network service, AGPL section 13 requires you to offer
+the corresponding source to its users.

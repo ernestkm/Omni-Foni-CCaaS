@@ -89,6 +89,8 @@ export function createRouter() {
       const url = new URL(req.url, 'http://internal');
       const matched = this.match(req.method, url.pathname);
       if (!matched) return false;
+      req.params = matched.params;
+      req.query = url.searchParams;
       await matched.route.handler(req, res, {
         params: matched.params,
         query: url.searchParams,

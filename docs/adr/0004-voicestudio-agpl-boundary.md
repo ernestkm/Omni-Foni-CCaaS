@@ -16,7 +16,9 @@ VoiceStudio is AGPL-3.0 and is already deployed on the host at 127.0.0.1:3900. T
 
 ## Consequences
 
-- The Node services remain under the project's proprietary license.
+- The Node services are AGPL-3.0 under the project license. VoiceStudio is
+  independently AGPL-3.0. They remain separate works communicating over a
+  network API.
 - Network use of an unmodified VoiceStudio is still AGPL-governed. The operator is responsible for offering source for VoiceStudio itself.
 - An API change in VoiceStudio breaks one adapter, not every service.
 

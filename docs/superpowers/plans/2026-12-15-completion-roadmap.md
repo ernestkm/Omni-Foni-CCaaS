@@ -154,10 +154,9 @@ Status: Done, Partial, Missing, Blocked.
 
 These are decisions, not code defects.
 
-1. **Project license.** The repository is proprietary, all rights reserved. The
-   master prompt says "100% FOSS". If the delivered platform itself must be
-   FOSS, the LICENSE must change. If only third-party components must be FOSS,
-   document that interpretation.
+1. **Project license.** Resolved 2026-12-15: the project is relicensed under
+   AGPL-3.0. See `docs/adr/0005-relicense-agpl.md`. Legal review of contribution
+   rights is still required.
 2. **n8n.** n8n uses the Sustainable Use License, which is not OSI-approved.
    Node-RED (Apache-2.0) is the default. Keep n8n optional or drop it.
 3. **Model weights.** Ollama is MIT, but each model has its own license. Every

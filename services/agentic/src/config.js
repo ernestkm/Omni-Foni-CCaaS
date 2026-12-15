@@ -17,6 +17,7 @@ export function loadConfig(env = process.env) {
       audience: readString(env, 'KEYCLOAK_AUDIENCE', { fallback: 'ccaas-spa' }),
     },
     databaseUrl: readString(env, 'DATABASE_URL', { fallback: undefined }),
+    embeddingDim: readInt(env, 'EMBEDDING_DIM', { fallback: 768, min: 1, max: 4096 }),
     ollama: {
       url: readUrl(env, 'OLLAMA_URL', { fallback: 'http://127.0.0.1:11434' }),
       model: readString(env, 'OLLAMA_MODEL', { fallback: 'qwen2.5:7b-instruct' }),
