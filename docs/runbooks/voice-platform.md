@@ -308,6 +308,10 @@ newer schema.
 - `scripts/check-image-pins.sh` fails on mutable `:latest` tags. Compose images
   are pinned by digest. Images supplied through environment variables must be
   pinned in the environment file too.
+- Generate SBOMs for the repository and each image before a release:
+  `SBOM_DIR=/secure/path scripts/generate-sbom.sh 'dir:.' omni-repo` and
+  `SBOM_DIR=/secure/path scripts/generate-sbom.sh 'omni-voice-agentic' omni-agentic`.
+  Keep them outside the repo; `sbom/` is ignored.
 - Re-verify component licenses before a release. n8n is not OSI FOSS.
 - Check TLS renewal and the nginx configuration after every change.
 
