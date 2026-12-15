@@ -73,6 +73,17 @@ function systemExtensions(context, {
         <action application="park"/>
       </condition>
     </extension>
+    <extension name="system-park-call">
+      <condition field="destination_number" expression="^\\*85$">
+        <action application="answer"/>
+        <action application="valet_park" data="main auto in 7010 7019"/>
+      </condition>
+    </extension>
+    <extension name="system-retrieve-call">
+      <condition field="destination_number" expression="^\\*86$">
+        <action application="valet_park" data="main auto out 7010 7019"/>
+      </condition>
+    </extension>
     <extension name="system-outbound-trunk">
       <condition field="destination_number" expression="^9(\\d+)$">
         <action application="set" data="effective_caller_id_number=1000"/>

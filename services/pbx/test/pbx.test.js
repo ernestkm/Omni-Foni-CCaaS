@@ -141,6 +141,10 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
   });
   assert.match(recorded, /recording-disclosure\.wav/);
   assert.match(recorded, /record_session/);
+
+  const parked = renderDialplan({ context: 'default' });
+  assert.match(parked, /valet_park" data="main auto in 7010 7019/);
+  assert.match(parked, /valet_park" data="main auto out 7010 7019/);
 });
 
 test('management APIs enforce roles and tenant isolation', async () => {
