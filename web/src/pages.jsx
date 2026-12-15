@@ -1260,6 +1260,8 @@ export function SoftphonePage() {
   const [password, setPassword] = useState('');
   const [domain, setDomain] = useState('pbx.omni.local');
   const [destination, setDestination] = useState('9196');
+  const [transferTarget, setTransferTarget] = useState('7000');
+  const [held, setHeld] = useState(false);
   const [status, setStatus] = useState('unregistered');
   const [callState, setCallState] = useState('idle');
   const [incoming, setIncoming] = useState(null);
@@ -1360,6 +1362,35 @@ export function SoftphonePage() {
     sessionRef.current = null;
     setIncoming(null);
     setCallState('idle');
+    setHeld(false);
+  }
+
+  async function toggleHold() {
+    const session = sessionRef.current;
+    if (!session || session.state !== SessionState.Established) return;
+    try {
+      session.sessionDescriptionHandlerOptions = { hold: !held };
+      await session.invite();
+      setHeld((value) => !value);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function transferCall() {
+    const session = sessionRef.current;
+    if (!session || session.state !== SessionState.Established) return;
+    const target = UserAgent.makeURI(`sip:${transferTarget}@${domain}`);
+    if (!target) {
+      setError('invalid transfer target');
+      return;
+    }
+    try {
+      await session.refer(target);
+      setCallState('transferred');
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   async function accept() {
@@ -1442,6 +1473,30 @@ export function SoftphonePage() {
           <Button size="sm" onClick={placeCall} disabled={!registered || !!incoming}>Call</Button>
           <Button size="sm" kind="danger" onClick={hangup} disabled={callState === 'idle'}>
             Hang up
+          </Button>
+        </div>
+        <TextInput
+          id="transfer-target"
+          labelText="Transfer target"
+          value={transferTarget}
+          onChange={(event) => setTransferTarget(event.target.value)}
+        />
+        <div className="row">
+          <Button
+            size="sm"
+            kind="tertiary"
+            onClick={toggleHold}
+            disabled={callState !== 'established'}
+          >
+            {held ? 'Resume' : 'Hold'}
+          </Button>
+          <Button
+            size="sm"
+            kind="ghost"
+            onClick={transferCall}
+            disabled={callState !== 'established' || !transferTarget.trim()}
+          >
+            Transfer
           </Button>
         </div>
         <audio ref={audioRef} autoPlay playsInline />
