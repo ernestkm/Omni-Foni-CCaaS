@@ -83,8 +83,10 @@ export function createPostgresStore({ pool }) {
               enqueued_at, sla_due_at, attempts, contact_ref, callback_allowed, sla_breached)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
            ON CONFLICT (id) DO UPDATE
-             SET priority = EXCLUDED.priority,
+             SET queue_id = EXCLUDED.queue_id,
+                 priority = EXCLUDED.priority,
                  attempts = EXCLUDED.attempts,
+                 sla_due_at = EXCLUDED.sla_due_at,
                  sla_breached = EXCLUDED.sla_breached
            RETURNING *`,
           [

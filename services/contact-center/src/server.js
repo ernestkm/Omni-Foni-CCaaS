@@ -15,6 +15,7 @@ import { createWebhookDispatcher } from './webhooks.js';
 import { createVoiceGatewayClient } from './voice-client.js';
 import { createConnectorsClient } from './connectors-client.js';
 import { hydrateRouting } from './hydrate.js';
+import { runSweep } from './sweep.js';
 
 function readRaw(req, limit = 1_000_000) {
   return new Promise((resolve, reject) => {
@@ -410,8 +411,23 @@ export async function startContactCenter(options = {}) {
     config, logger, routing, wallboard, store, ingest, dispatchWebhook,
   });
   const running = await app.start();
+  const sweepTimer = setInterval(() => {
+    runSweep({ routing, store, logger }).catch((err) => {
+      logger('warn', 'sweep.failed', { error: err });
+    });
+  }, config.sweepIntervalMs || 15000);
+  sweepTimer.unref?.();
   logger('info', 'contact_center.started', { port: running.port, postgres: Boolean(pool) });
-  return { ...running, app, pool, close: async () => { await running.close(); await pool?.end(); } };
+  return {
+    ...running,
+    app,
+    pool,
+    close: async () => {
+      clearInterval(sweepTimer);
+      await running.close();
+      await pool?.end();
+    },
+  };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

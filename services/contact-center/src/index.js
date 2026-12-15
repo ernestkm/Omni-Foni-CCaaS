@@ -1,6 +1,7 @@
 export { loadConfig } from './config.js';
 export { createRoutingEngine } from './routing.js';
 export { hydrateRouting } from './hydrate.js';
+export { runSweep } from './sweep.js';
 export { createWallboard } from './wallboard.js';
 export { createMemoryStore, createPostgresStore } from './store.js';
 export {

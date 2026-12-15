@@ -7,6 +7,7 @@ const OTHER = '22222222-2222-2222-2222-222222222222';
 const QUEUE = '33333333-3333-3333-3333-333333333333';
 const AGENT_A = '44444444-4444-4444-4444-444444444444';
 const AGENT_B = '55555555-5555-5555-5555-555555555555';
+const OVERFLOW = '88888888-8888-8888-8888-888888888888';
 
 function setup(options = {}) {
   let clock = 1_000_000;
@@ -118,6 +119,24 @@ test('SLA sweep reports each breach once', () => {
   assert.equal(first[0].slaBreached, true);
   assert.deepEqual(engine.sweep(), []);
   assert.equal(engine.snapshot().sla_breaches, 1);
+});
+
+test('an SLA breach overflows to the configured queue', () => {
+  let clock = 1_000_000;
+  const engine = createRoutingEngine({ now: () => clock, slaByPriority: { 5: 1000 } });
+  const events = [];
+  engine.on((event) => events.push(event));
+  engine.registerQueue({
+    id: QUEUE, tenantId: TENANT, channel: 'voice', overflowQueue: OVERFLOW,
+  });
+  engine.registerQueue({ id: OVERFLOW, tenantId: TENANT, channel: 'voice' });
+  engine.enqueue({ tenantId: TENANT, queueId: QUEUE, priority: 5 });
+  clock += 1001;
+  const handled = engine.sweep();
+  assert.equal(handled.length, 1);
+  assert.equal(engine.listWaiting(QUEUE).length, 0);
+  assert.equal(engine.listWaiting(OVERFLOW).length, 1);
+  assert.equal(events.some((event) => event.type === 'queue.overflowed'), true);
 });
 
 test('callbacks are only scheduled when the item allows them', () => {

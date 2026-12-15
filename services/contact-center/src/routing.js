@@ -207,19 +207,36 @@ export function createRoutingEngine({
     release,
     complete: (reservationId, options) => release(reservationId, 'completed', options),
     sweep() {
-      const breached = [];
+      const handled = [];
       for (const [queueId, list] of waiting) {
-        for (const item of list) {
+        const queue = queues.get(queueId);
+        for (const item of [...list]) {
           if (item.slaBreached || now() < item.slaDueAt) continue;
-          item.slaBreached = true;
-          slaBreaches += 1;
-          breached.push(item);
-          emit('queue.sla_breach', {
-            itemId: item.id, queueId, waitMs: now() - item.enqueuedAt,
-          });
+          const overflowId = queue?.overflowQueue;
+          const overflow = overflowId && overflowId !== queueId ? queues.get(overflowId) : null;
+          if (overflow && overflow.tenantId === item.tenantId) {
+            const index = list.indexOf(item);
+            if (index >= 0) list.splice(index, 1);
+            item.queueId = overflow.id;
+            item.slaDueAt = now() + slaFor(item.priority);
+            item.slaBreached = false;
+            item.overflowedAt = now();
+            const target = waiting.get(overflow.id) || [];
+            target.push(item);
+            target.sort((a, b) => a.priority - b.priority || a.enqueuedAt - b.enqueuedAt);
+            waiting.set(overflow.id, target);
+            emit('queue.overflowed', { itemId: item.id, from: queueId, to: overflow.id });
+          } else {
+            item.slaBreached = true;
+            slaBreaches += 1;
+            emit('queue.sla_breach', {
+              itemId: item.id, queueId, waitMs: now() - item.enqueuedAt,
+            });
+          }
+          handled.push(item);
         }
       }
-      return breached;
+      return handled;
     },
     requestCallback({ itemId, contactRef, scheduledAt }) {
       requireUuid(itemId, 'itemId');
