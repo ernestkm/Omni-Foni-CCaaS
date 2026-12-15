@@ -39,14 +39,27 @@ ${entries}
 `;
 }
 
-export function renderDialplan({ context = 'default', extensions = [] }) {
-  const entries = extensions.map((extension) => `    <extension name="pbx-${escapeXml(extension.extension)}">
+export function renderDialplan({ context = 'default', extensions = [], ringGroups = [] }) {
+  const extensionEntries = extensions.map((extension) => `    <extension name="pbx-${escapeXml(extension.extension)}">
       <condition field="destination_number" expression="^${escapeXml(extension.extension)}$">
         <action application="set" data="dialed_extension=${escapeXml(extension.extension)}"/>
         <action application="set" data="domain_name=${escapeXml(extension.domainName)}"/>
         <action application="bridge" data="user/${escapeXml(extension.extension)}@${escapeXml(extension.domainName)}"/>
       </condition>
     </extension>`).join('\n');
+  const ringEntries = ringGroups.map((group) => {
+    const separator = group.strategy === 'sequential' ? '|' : ',';
+    const legs = String(group.members).split(',').filter(Boolean)
+      .map((member) => `user/${escapeXml(member)}@${escapeXml(group.domainName)}`)
+      .join(separator);
+    return `    <extension name="pbx-ring-${escapeXml(group.number)}">
+      <condition field="destination_number" expression="^${escapeXml(group.number)}$">
+        <action application="set" data="ring_group=${escapeXml(group.number)}"/>
+        <action application="bridge" data="{ignore_early_media=true}${legs}"/>
+      </condition>
+    </extension>`;
+  }).join('\n');
+  const entries = [extensionEntries, ringEntries].filter(Boolean).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <document type="freeswitch/xml">
   <section name="dialplan">

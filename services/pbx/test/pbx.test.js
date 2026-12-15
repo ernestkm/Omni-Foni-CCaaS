@@ -60,6 +60,16 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
   });
   assert.match(dialplan, /bridge/);
   assert.match(dialplan, /user\/1000@pbx\.omni\.local/);
+
+  const ring = renderDialplan({
+    context: 'default',
+    ringGroups: [{
+      number: '3000', domainName: 'pbx.omni.local',
+      strategy: 'simultaneous', members: '1000,1001',
+    }],
+  });
+  assert.match(ring, /pbx-ring-3000/);
+  assert.match(ring, /user\/1000@pbx\.omni\.local,user\/1001@pbx\.omni\.local/);
 });
 
 test('management APIs enforce roles and tenant isolation', async () => {
@@ -92,6 +102,48 @@ test('management APIs enforce roles and tenant isolation', async () => {
 
     const foreign = await jsonCall(base, 'GET', '/api/pbx/domains', context(OTHER, ['agent']));
     assert.deepEqual(foreign.json.domains, []);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+  }
+});
+
+test('ring groups validate members, stay tenant-scoped, and render in the dialplan', async () => {
+  const { app, base } = await boot();
+  try {
+    const admin = context(TENANT, ['admin']);
+    const agent = context(TENANT, ['agent']);
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+    for (const extension of ['1000', '1001']) {
+      await jsonCall(base, 'POST', '/api/pbx/extensions', admin, {
+        domainId: domain.json.id, extension, displayName: `Agent ${extension}`,
+      });
+    }
+    const invalid = await jsonCall(base, 'POST', '/api/pbx/ring-groups', admin, {
+      domainId: domain.json.id, number: '3000', name: 'Support',
+      members: ['1000', '9999'],
+    });
+    assert.equal(invalid.status, 400);
+
+    const created = await jsonCall(base, 'POST', '/api/pbx/ring-groups', admin, {
+      domainId: domain.json.id, number: '3000', name: 'Support',
+      strategy: 'simultaneous', members: ['1000', '1001'],
+    });
+    assert.equal(created.status, 201);
+    assert.deepEqual(created.json.members, ['1000', '1001']);
+
+    const listed = await jsonCall(base, 'GET', '/api/pbx/ring-groups', agent);
+    assert.equal(listed.json.ringGroups.length, 1);
+    const foreign = await jsonCall(base, 'GET', '/api/pbx/ring-groups', context(OTHER, ['agent']));
+    assert.deepEqual(foreign.json.ringGroups, []);
+
+    const dialplan = await fetch(`${base}/xml/dialplan?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'context=default&Caller-Destination-Number=3000',
+    });
+    const xml = await dialplan.text();
+    assert.match(xml, /pbx-ring-3000/);
+    assert.match(xml, /user\/1000@pbx\.omni\.local,user\/1001@pbx\.omni\.local/);
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
   }

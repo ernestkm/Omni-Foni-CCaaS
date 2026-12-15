@@ -3,8 +3,8 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
-  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, requireString,
-  requireUuid, sendError, sendJson,
+  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, requireArray,
+  requireEnum, requireString, requireUuid, sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createMemoryStore, createPostgresStore } from './store.js';
@@ -141,6 +141,45 @@ export function createPbxServer({
     });
   });
 
+  router.post('/api/pbx/ring-groups', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const body = await readJson(req);
+    const domainId = requireUuid(body.domainId, 'domainId');
+    const number = requireString(body.number, 'number', { max: 10 });
+    if (!/^[0-9]{2,10}$/.test(number)) throw new ValidationError('number must be 2-10 digits');
+    const name = requireString(body.name, 'name', { max: 100 });
+    const strategy = requireEnum(
+      body.strategy ?? 'simultaneous', 'strategy', ['simultaneous', 'sequential'],
+    );
+    const members = requireArray(body.members, 'members', { min: 1, max: 50 })
+      .map((member) => requireString(member, 'member', { max: 20 }));
+    if (members.some((member) => !EXTENSION_RE.test(member))) {
+      throw new ValidationError('member must be digits, * or #');
+    }
+    if (new Set(members).size !== members.length) {
+      throw new ValidationError('members must be unique');
+    }
+    const domain = await store.getDomain({ tenantId: identity.tenantId, id: domainId });
+    if (!domain) throw new ValidationError('domain not found', 404);
+    const known = new Set(
+      (await store.listExtensions(identity.tenantId))
+        .filter((row) => row.domainId === domainId)
+        .map((row) => row.extension),
+    );
+    if (members.some((member) => !known.has(member))) {
+      throw new ValidationError('member is not an extension of this domain');
+    }
+    const group = await store.createRingGroup({
+      tenantId: identity.tenantId, domainId, number, name, strategy, members,
+    });
+    sendJson(res, 201, group);
+  });
+
+  router.get('/api/pbx/ring-groups', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    sendJson(res, 200, { ringGroups: await store.listRingGroups(identity.tenantId) });
+  });
+
   async function xmlRequest(req, url) {
     requireXmlToken(req, url);
     if (req.method === 'POST') return readForm(req);
@@ -184,8 +223,10 @@ export function createPbxServer({
     });
     const all = await store.dialplanLookup({ context });
     const matches = all.filter((row) => row.extension === destination);
-    if (matches.length === 0) return emptyDocument('dialplan');
-    return renderDialplan({ context, extensions: matches });
+    const ringGroups = (await store.ringGroupLookup({ context }))
+      .filter((group) => group.number === destination);
+    if (matches.length === 0 && ringGroups.length === 0) return emptyDocument('dialplan');
+    return renderDialplan({ context, extensions: matches, ringGroups });
   }
 
   router.get('/xml/dialplan', async (req, res) => sendXml(res, await dialplan(req)));

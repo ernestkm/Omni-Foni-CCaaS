@@ -4,9 +4,13 @@ import { ValidationError, withTenant } from '@omni/shared';
 export function createMemoryStore() {
   const domains = [];
   const extensions = [];
+  const ringGroups = [];
+  const ringMembers = [];
   return {
     domains,
     extensions,
+    ringGroups,
+    ringMembers,
     async createDomain({ tenantId, name, context }) {
       if (domains.some((domain) => domain.name === name)) {
         throw new ValidationError('domain already exists', 409);
@@ -36,6 +40,51 @@ export function createMemoryStore() {
     },
     async listExtensions(tenantId) {
       return extensions.filter((row) => row.tenantId === tenantId);
+    },
+    async createRingGroup({ tenantId, domainId, number, name, strategy, members }) {
+      const domain = domains.find((row) => row.id === domainId && row.tenantId === tenantId);
+      if (!domain) throw new ValidationError('domain not found', 404);
+      if (ringGroups.some((row) => row.domainId === domainId && row.number === number)) {
+        throw new ValidationError('ring group number already exists', 409);
+      }
+      const row = {
+        id: randomUUID(), tenantId, domainId, number, name, strategy,
+        enabled: true, createdAt: new Date().toISOString(),
+      };
+      ringGroups.push(row);
+      members.forEach((extension, position) => ringMembers.push({
+        ringGroupId: row.id, extension, position,
+      }));
+      return { ...row, members: [...members] };
+    },
+    async listRingGroups(tenantId) {
+      return ringGroups
+        .filter((row) => row.tenantId === tenantId)
+        .map((row) => ({
+          ...row,
+          members: ringMembers
+            .filter((member) => member.ringGroupId === row.id)
+            .sort((a, b) => a.position - b.position)
+            .map((member) => member.extension),
+        }));
+    },
+    async ringGroupLookup({ context }) {
+      return ringGroups
+        .filter((row) => row.enabled)
+        .map((row) => {
+          const domain = domains.find((entry) => entry.id === row.domainId);
+          if (!domain || (domain.context !== context && domain.name !== context)) return null;
+          const members = ringMembers
+            .filter((member) => member.ringGroupId === row.id)
+            .sort((a, b) => a.position - b.position)
+            .map((member) => member.extension);
+          if (members.length === 0) return null;
+          return {
+            number: row.number, domainName: domain.name, context: domain.context,
+            strategy: row.strategy, members: members.join(','),
+          };
+        })
+        .filter(Boolean);
     },
     async directoryLookup({ domain, extension }) {
       const found = domains.find((row) => row.name === domain);
@@ -70,6 +119,11 @@ const extensionRow = (row) => row && {
   id: row.id, tenantId: row.tenant_id, domainId: row.domain_id,
   extension: row.extension, displayName: row.display_name, a1Hash: row.a1_hash,
   enabled: row.enabled, createdAt: row.created_at,
+};
+const ringGroupRow = (row) => row && {
+  id: row.id, tenantId: row.tenant_id, domainId: row.domain_id, number: row.number,
+  name: row.name, strategy: row.strategy, enabled: row.enabled, createdAt: row.created_at,
+  members: Array.isArray(row.members) ? row.members : undefined,
 };
 
 export function createPostgresStore({ pool } = {}) {
@@ -118,6 +172,47 @@ export function createPostgresStore({ pool } = {}) {
         );
         return rows.map(extensionRow);
       });
+    },
+    async createRingGroup({ tenantId, domainId, number, name, strategy, members }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO pbx_ring_groups (tenant_id, domain_id, number, name, strategy)
+           VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+          [tenantId, domainId, number, name, strategy],
+        );
+        const group = rows[0];
+        for (let index = 0; index < members.length; index += 1) {
+          await client.query(
+            `INSERT INTO pbx_ring_group_members (tenant_id, ring_group_id, extension, position)
+             VALUES ($1,$2,$3,$4)`,
+            [tenantId, group.id, members[index], index],
+          );
+        }
+        return { ...ringGroupRow(group), members: [...members] };
+      });
+    },
+    async listRingGroups(tenantId) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT r.*,
+                  coalesce(array_agg(m.extension ORDER BY m.position)
+                    FILTER (WHERE m.extension IS NOT NULL), '{}') AS members
+             FROM pbx_ring_groups r
+             LEFT JOIN pbx_ring_group_members m ON m.ring_group_id = r.id
+            WHERE r.tenant_id = $1
+            GROUP BY r.id
+            ORDER BY r.number`,
+          [tenantId],
+        );
+        return rows.map(ringGroupRow);
+      });
+    },
+    async ringGroupLookup({ context }) {
+      const { rows } = await pool.query('SELECT * FROM pbx_ring_group_lookup($1)', [context]);
+      return rows.map((row) => ({
+        number: row.number, domainName: row.domain_name, context: row.context,
+        strategy: row.strategy, members: row.members,
+      }));
     },
     async directoryLookup({ domain, extension }) {
       const { rows } = await pool.query(
