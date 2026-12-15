@@ -3,7 +3,22 @@ import { withTenant } from '@omni/shared';
 export function createMemoryStore() {
   const messages = new Map();
   const audit = [];
+  const queues = new Map();
+  const agents = new Map();
   return {
+    queues,
+    agents,
+    async saveQueue(queue) {
+      queues.set(queue.id, queue);
+      return queue;
+    },
+    async saveAgent(agent) {
+      agents.set(agent.id, agent);
+      return agent;
+    },
+    async loadConfigSnapshot() {
+      return { queues: [...queues.values()], agents: [...agents.values()] };
+    },
     async findMessage({ tenantId, channel, externalId }) {
       return messages.get(`${tenantId}:${channel}:${externalId}`) || null;
     },
@@ -29,6 +44,60 @@ export function createMemoryStore() {
 export function createPostgresStore({ pool }) {
   if (!pool) throw new Error('pool is required');
   return {
+    async saveQueue(queue) {
+      return withTenant(pool, queue.tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO cc_queues
+             (id, tenant_id, name, channel, skills, required_skills, strategy, max_wait_ms, overflow_queue)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           ON CONFLICT (id) DO UPDATE
+             SET name = EXCLUDED.name,
+                 channel = EXCLUDED.channel,
+                 skills = EXCLUDED.skills,
+                 required_skills = EXCLUDED.required_skills,
+                 strategy = EXCLUDED.strategy,
+                 max_wait_ms = EXCLUDED.max_wait_ms,
+                 overflow_queue = EXCLUDED.overflow_queue,
+                 updated_at = now()
+           RETURNING *`,
+          [
+            queue.id, queue.tenantId, queue.name, queue.channel, queue.skills || [],
+            queue.requiredSkills || [], queue.strategy, queue.maxWaitMs ?? 300000,
+            queue.overflowQueue || null,
+          ],
+        );
+        return rows[0];
+      });
+    },
+    async saveAgent(agent) {
+      return withTenant(pool, agent.tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO cc_agents
+             (id, tenant_id, name, skills, channels, capacity, status, load, last_assigned_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           ON CONFLICT (id) DO UPDATE
+             SET name = EXCLUDED.name,
+                 skills = EXCLUDED.skills,
+                 channels = EXCLUDED.channels,
+                 capacity = EXCLUDED.capacity,
+                 status = EXCLUDED.status,
+                 load = EXCLUDED.load,
+                 last_assigned_at = EXCLUDED.last_assigned_at,
+                 updated_at = now()
+           RETURNING *`,
+          [
+            agent.id, agent.tenantId, agent.name || '', agent.skills || [],
+            agent.channels || [], agent.capacity || 1, agent.status || 'offline',
+            agent.load || 0, agent.lastAssignedAt || 0,
+          ],
+        );
+        return rows[0];
+      });
+    },
+    async loadConfigSnapshot() {
+      const { rows } = await pool.query('SELECT cc_config_snapshot() AS snapshot');
+      return rows[0]?.snapshot || { queues: [], agents: [] };
+    },
     async findMessage({ tenantId, channel, externalId }) {
       return withTenant(pool, tenantId, async (client) => {
         const { rows } = await client.query(

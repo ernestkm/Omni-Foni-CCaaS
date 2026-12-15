@@ -12,6 +12,7 @@ import { createIngest, assertWebhookSignature } from './omnichannel.js';
 import { createSupervisor } from './supervisor.js';
 import { createWebhookDispatcher } from './webhooks.js';
 import { createVoiceGatewayClient } from './voice-client.js';
+import { hydrateRouting } from './hydrate.js';
 
 function readRaw(req, limit = 1_000_000) {
   return new Promise((resolve, reject) => {
@@ -166,6 +167,7 @@ export function createContactCenterServer({
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     const body = await readJson(req);
     const queue = routing.registerQueue({ ...body, tenantId: identity.tenantId });
+    await store.saveQueue?.(queue);
     sendJson(res, 201, queue);
   });
   router.post('/api/queues/:id/items', async (req, res) => {
@@ -192,14 +194,18 @@ export function createContactCenterServer({
   router.post('/api/agents', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     const body = await readJson(req);
-    sendJson(res, 201, routing.upsertAgent({ ...body, tenantId: identity.tenantId }));
+    const agent = routing.upsertAgent({ ...body, tenantId: identity.tenantId });
+    await store.saveAgent?.(agent);
+    sendJson(res, 201, agent);
   });
   router.post('/api/agents/:id/status', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const body = await readJson(req);
-    sendJson(res, 200, routing.setAgentStatus(req.params.id, body.status, {
+    const agent = routing.setAgentStatus(req.params.id, body.status, {
       tenantId: identity.tenantId,
-    }));
+    });
+    await store.saveAgent?.(agent);
+    sendJson(res, 200, agent);
   });
   router.post('/api/omnichannel/ingest', async (req, res) => {
     const { raw, json } = await readRaw(req);
@@ -274,6 +280,11 @@ export async function startContactCenter(options = {}) {
       logger,
     })
     : undefined;
+  if (store.loadConfigSnapshot) {
+    const snapshot = await store.loadConfigSnapshot();
+    const restored = hydrateRouting({ routing, snapshot });
+    logger('info', 'contact_center.state_loaded', restored);
+  }
   const app = createContactCenterServer({
     config, logger, routing, wallboard, store, ingest, dispatchWebhook,
   });
