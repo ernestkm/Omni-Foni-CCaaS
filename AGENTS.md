@@ -41,6 +41,7 @@ Temporal, NATS, React/Carbon inbox) are deferred.
 - `services/voice-studio-adapter/`, `services/voice-gateway/`,
   `services/contact-center/`, `services/agentic/`: voice, contact-center, and
   agentic platform services (ports 18100-18103).
+- `web/`: React + Carbon agent workspace (Vite build to `web/dist`).
 - `infra/`: platform Compose, shared Dockerfile, FreeSWITCH/FusionPBX templates,
   nginx, Node-RED/n8n workflows, and systemd units.
 - `docs/architecture/`, `docs/runbooks/`, `docs/adr/`: platform design,
@@ -74,6 +75,8 @@ Temporal, NATS, React/Carbon inbox) are deferred.
 - `scripts/smoke-voice-platform.sh`: check running platform services.
 - `node scripts/load-voice-platform.js`: bounded load test (needs
   `CONTEXT_SECRET` and `TENANT_ID`).
+- `npm run build -w @omni/web`: build the React + Carbon UI to `web/dist`.
+  `npm run dev -w @omni/web`: Vite dev server with API proxies.
 
 ## Testing quirks
 

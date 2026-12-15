@@ -2,7 +2,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
   ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
-  createPool, createRouter, createTenantResolver, readJson, sendError, sendJson,
+  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createRoutingEngine } from './routing.js';
@@ -96,22 +96,46 @@ export function createContactCenterServer({
     res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' });
     res.end(`${wallboard.metricsText()}${metrics.render()}`);
   });
-  router.get('/wallboard/stream', async (req, res) => wallboard.subscribe(res));
-  router.get('/wallboard/snapshot', async (req, res) => sendJson(res, 200, wallboard.snapshot()));
+  router.get('/wallboard/stream', async (req, res) => {
+    await resolve(req);
+    return wallboard.subscribe(res);
+  });
+  router.get('/wallboard/snapshot', async (req, res) => {
+    await resolve(req);
+    sendJson(res, 200, wallboard.snapshot());
+  });
   router.get('/api/callbacks', async (req, res) => {
-    const identity = await resolve(req);
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const callbacks = routing.snapshot().callbacks
       .filter((callback) => callback.tenantId === identity.tenantId);
     sendJson(res, 200, { callbacks });
   });
+  router.get('/api/queues', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const queues = routing.snapshot().queues
+      .filter((queue) => queue.tenantId === identity.tenantId);
+    sendJson(res, 200, { queues });
+  });
+  router.get('/api/agents', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const agents = routing.snapshot().agents
+      .filter((agent) => agent.tenantId === identity.tenantId);
+    sendJson(res, 200, { agents });
+  });
+  router.get('/api/reservations', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const reservations = routing.snapshot().reservations
+      .filter((reservation) => reservation.tenantId === identity.tenantId);
+    sendJson(res, 200, { reservations });
+  });
   router.post('/api/queues', async (req, res) => {
-    const identity = await resolve(req);
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     const body = await readJson(req);
     const queue = routing.registerQueue({ ...body, tenantId: identity.tenantId });
     sendJson(res, 201, queue);
   });
   router.post('/api/queues/:id/items', async (req, res) => {
-    const identity = await resolve(req);
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const body = await readJson(req);
     const item = routing.enqueue({
       ...body, tenantId: identity.tenantId, queueId: req.params.id,
@@ -119,25 +143,29 @@ export function createContactCenterServer({
     sendJson(res, 201, item);
   });
   router.post('/api/queues/:id/dequeue', async (req, res) => {
-    await resolve(req);
-    const result = routing.dequeue(req.params.id);
+    const identity = await resolve(req);
+    const result = routing.dequeue(req.params.id, { tenantId: identity.tenantId });
     if (!result) return sendJson(res, 204, {});
     return sendJson(res, 200, result);
   });
   router.post('/api/reservations/:id/release', async (req, res) => {
-    await resolve(req);
+    const identity = await resolve(req);
     const body = await readJson(req);
-    sendJson(res, 200, routing.release(req.params.id, body.reason));
+    sendJson(res, 200, routing.release(req.params.id, body.reason, {
+      tenantId: identity.tenantId,
+    }));
   });
   router.post('/api/agents', async (req, res) => {
-    const identity = await resolve(req);
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     const body = await readJson(req);
     sendJson(res, 201, routing.upsertAgent({ ...body, tenantId: identity.tenantId }));
   });
   router.post('/api/agents/:id/status', async (req, res) => {
-    await resolve(req);
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const body = await readJson(req);
-    sendJson(res, 200, routing.setAgentStatus(req.params.id, body.status));
+    sendJson(res, 200, routing.setAgentStatus(req.params.id, body.status, {
+      tenantId: identity.tenantId,
+    }));
   });
   router.post('/api/omnichannel/ingest', async (req, res) => {
     const { raw, json } = await readRaw(req);

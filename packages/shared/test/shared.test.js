@@ -7,7 +7,9 @@ import { createLogger, redact } from '../src/log.js';
 import {
   ValidationError, clamp, isUuid, requireEnum, requireString, requireUuid,
 } from '../src/validation.js';
-import { createContextSigner, createTenantResolver, requireRole } from '../src/tenant.js';
+import {
+  createContextSigner, createTenantResolver, requireAnyRole, requireRole,
+} from '../src/tenant.js';
 import { createRouter } from '../src/http.js';
 
 const TENANT = '11111111-1111-1111-1111-111111111111';
@@ -112,4 +114,7 @@ test('tenant resolver prefers signed context and falls back to a verifier', asyn
 test('role checks are explicit', () => {
   assert.doesNotThrow(() => requireRole({ roles: ['supervisor'] }, 'supervisor'));
   assert.throws(() => requireRole({ roles: ['agent'] }, 'supervisor'), ValidationError);
+  assert.doesNotThrow(() => requireAnyRole({ roles: ['admin'] }, ['admin', 'supervisor']));
+  assert.throws(() => requireAnyRole({ roles: ['agent'] }, ['admin', 'supervisor']), ValidationError);
+  assert.throws(() => requireAnyRole({}, ['admin']), ValidationError);
 });

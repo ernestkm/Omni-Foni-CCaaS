@@ -59,10 +59,13 @@ export function createRoutingEngine({
     return candidates.sort((a, b) => a.lastAssignedAt - b.lastAssignedAt || a.load - b.load)[0];
   }
 
-  function release(reservationId, reason = 'released') {
+  function release(reservationId, reason = 'released', { tenantId } = {}) {
     requireUuid(reservationId, 'reservationId');
     const reservation = reservations.get(reservationId);
     if (!reservation) throw new ValidationError('reservation not found', 404);
+    if (tenantId && reservation.tenantId !== tenantId) {
+      throw new ValidationError('reservation not found', 404);
+    }
     reservations.delete(reservationId);
     const agent = agents.get(reservation.agentId);
     if (agent) {
@@ -117,11 +120,13 @@ export function createRoutingEngine({
       agents.set(id, agent);
       return agent;
     },
-    setAgentStatus(agentId, status) {
+    setAgentStatus(agentId, status, { tenantId } = {}) {
       requireUuid(agentId, 'agentId');
       requireEnum(status, 'status', AGENT_STATUS);
       const agent = agents.get(agentId);
-      if (!agent) throw new ValidationError('agent not found', 404);
+      if (!agent || (tenantId && agent.tenantId !== tenantId)) {
+        throw new ValidationError('agent not found', 404);
+      }
       agent.status = status;
       emit('agent.status', { agentId, status });
       return agent;
@@ -157,8 +162,10 @@ export function createRoutingEngine({
       emit('queue.joined', { itemId: item.id, queueId, priority });
       return item;
     },
-    dequeue(queueId) {
+    dequeue(queueId, { tenantId } = {}) {
       requireUuid(queueId, 'queueId');
+      const queue = queues.get(queueId);
+      if (!queue || (tenantId && queue.tenantId !== tenantId)) return null;
       const list = waiting.get(queueId) || [];
       for (let index = 0; index < list.length; index += 1) {
         const item = list[index];
@@ -186,7 +193,7 @@ export function createRoutingEngine({
       return null;
     },
     release,
-    complete: (reservationId) => release(reservationId, 'completed'),
+    complete: (reservationId, options) => release(reservationId, 'completed', options),
     sweep() {
       const breached = [];
       for (const [queueId, list] of waiting) {

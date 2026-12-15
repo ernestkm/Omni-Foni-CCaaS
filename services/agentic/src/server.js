@@ -2,7 +2,7 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
   createContextSigner, createLogger, createMetrics, createOidcVerifier, createPool,
-  createRouter, createTenantResolver, readJson, sendError, sendJson,
+  createRouter, createTenantResolver, readJson, requireAnyRole, sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createValidator } from './schemas.js';
@@ -45,7 +45,7 @@ export function createAgenticServer({
     sendJson(res, 200, { approvals: approvals.pending(identity.tenantId) });
   });
   router.post('/api/agentic/approvals/:id/decide', async (req, res) => {
-    const identity = await resolve(req);
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     const body = await readJson(req, { limit: 64 * 1024 });
     const started = Date.now();
     const result = await orchestrator.decideApproval({

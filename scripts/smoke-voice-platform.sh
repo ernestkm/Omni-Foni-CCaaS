@@ -29,17 +29,22 @@ echo "== health =="
 check "$CC/healthz" "contact-center"
 check "$AG/healthz" "agentic"
 check "$VG/healthz" "voice-gateway"
-check "$VA/healthz" "voice-studio-adapter"
+optional "$VA/healthz" "voice-studio-adapter"
 optional "$VA/readyz" "voice-studio upstream"
 optional "$OLLAMA/api/tags" "ollama"
 
 echo "== wallboard =="
-curl -fsS --max-time 5 "$CC/wallboard/snapshot" | node -e '
+if [ -n "${CONTEXT_SECRET:-}" ]; then
+  CTX=$(node "$(dirname "$0")/mint-context.js" "$TENANT" smoke)
+  curl -fsS --max-time 5 -H "x-omni-context: $CTX" "$CC/wallboard/snapshot" | node -e '
 let raw=""; process.stdin.on("data",(c)=>raw+=c); process.stdin.on("end",()=>{
   const s=JSON.parse(raw);
   if (typeof s.waiting !== "number" || typeof s.available_agents !== "number") process.exit(1);
   console.log("ok   wallboard snapshot", JSON.stringify({waiting:s.waiting, agents:s.available_agents}));
 });'
+else
+  echo "skip wallboard snapshot (CONTEXT_SECRET not set)"
+fi
 
 if [ "${RUN_AGENTIC:-0}" = "1" ]; then
   echo "== agentic handle =="

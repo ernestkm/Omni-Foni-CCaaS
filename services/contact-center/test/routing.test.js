@@ -115,3 +115,21 @@ test('cross-tenant queue access is rejected', () => {
   const { engine } = setup();
   assert.throws(() => engine.enqueue({ tenantId: OTHER, queueId: QUEUE }), /queue not found/);
 });
+
+test('dequeue, release, and agent status are tenant-scoped', () => {
+  const { engine } = setup();
+  engine.enqueue({ tenantId: TENANT, queueId: QUEUE });
+  assert.equal(engine.dequeue(QUEUE, { tenantId: OTHER }), null);
+  const result = engine.dequeue(QUEUE, { tenantId: TENANT });
+  assert.ok(result);
+  assert.throws(
+    () => engine.release(result.reservation.id, 'test', { tenantId: OTHER }),
+    /reservation not found/,
+  );
+  assert.throws(
+    () => engine.setAgentStatus(AGENT_A, 'away', { tenantId: OTHER }),
+    /agent not found/,
+  );
+  engine.release(result.reservation.id, 'test', { tenantId: TENANT });
+  assert.equal(engine.snapshot().reservations.length, 0);
+});

@@ -92,3 +92,11 @@ export function requireRole(identity, role) {
   if (!identity?.roles?.includes(role)) throw new ValidationError(`role ${role} required`, 403);
   return identity;
 }
+
+export function requireAnyRole(identity, roles) {
+  const allowed = Array.isArray(roles) ? roles : [roles];
+  if (!identity?.roles?.some((role) => allowed.includes(role))) {
+    throw new ValidationError(`one of roles required: ${allowed.join(', ')}`, 403);
+  }
+  return identity;
+}

@@ -1,23 +1,33 @@
 # Omni-Foni-CCaaS
 
-A multi-tenant omnichannel contact-centre platform. This repository contains the
-thin-core vertical slice: a conversation, routing, and tenancy service with
-PostgreSQL Row-Level Security tenant isolation, a web-chat channel, and an agent
-inbox API. See `docs/blueprint.md` for the full multi-year architecture.
+## About
+
+Omni-Foni-CCaaS is a multi-tenant omnichannel contact-centre and voice AI
+platform. It combines a conversation, routing, and tenancy core with PostgreSQL
+Row-Level Security, web chat and agent inbox APIs, SIP/PBX media through
+FreeSWITCH and FusionPBX, local speech and language models, and guarded
+agentic workflows.
 
 Developed by **Ernest Manamela** for **Hosted Cloud Services (Pty) Ltd**.
 
 ## Scope of this slice
 
 Included: thin core, PostgreSQL with RLS, web chat, agent inbox API, cross-tenant
-isolation tests, web UI, Keycloak identity, and append-only audit.
-Deferred: WhatsApp, email, voice, AI flows, Temporal, NATS, SeaweedFS, and the
-full React/Carbon inbox. These are later blueprint phases.
+isolation tests, web UI, Keycloak identity, append-only audit, voice media
+gateway, VoiceStudio TTS/STT adapter, contact-center queues and supervisor
+controls, omnichannel ingestion, wallboard, and agentic RAG with approval gates.
+
+Deferred: full 3CX/FusionPBX feature parity, WebRTC softphone UI, React/Carbon
+agent desktop, React Flow flow builder, carrier interconnect, and commercial
+voice licensing. See `docs/blueprint.md` and `docs/architecture/`.
 
 ## Requirements
 
 - Node >= 22
 - Docker + Docker Compose
+- PostgreSQL with pgvector for the platform AI store
+- Optional for the voice path: FreeSWITCH with a WebSocket media module,
+  VoiceStudio, and Ollama
 
 ## Run (development)
 
@@ -44,6 +54,11 @@ already taken, override it: `CORE_PORT=8090 docker compose up -d --build`.
 Resets the development/test database, then runs the built-in node:test suite,
 including cross-tenant isolation tests. `db:reset` is destructive and intended
 for development/test environments only.
+
+    npm run test:platform
+
+Runs the platform package and service tests. They use fakes and need no live
+database, Keycloak, FreeSWITCH, VoiceStudio, or Ollama.
 
 ## Security model
 
@@ -89,15 +104,21 @@ the container stack, and rollback procedures.
 
 ## Layout
 
-- `src/server.js` HTTP core, dispatch, healthz, static serving.
-- `src/http.js` shared helpers: route registry, body parsing, validation.
-- `src/db.js` pool, `resolveToken`, `withTenant` (RLS transaction scope).
-- `src/auth.js` bearer-token hashing and authentication.
-- `src/routes/widget.js`, `src/routes/agent.js` channel and inbox endpoints.
-- `db/schema.sql`, `db/seed.sql` schema, RLS policies, seed data.
-- `scripts/db-reset.js` destructive development/test reset.
+- `src/` thin core: HTTP server, route registry, RLS transaction scope,
+  bearer-token auth, Keycloak OIDC, widget, agent, and admin routes.
+- `db/` schema, seed data, and forward-only migrations, including contact-center
+  and pgvector AI tables.
+- `packages/shared/` cross-service configuration, logging, HTTP, tenant context,
+  OIDC, metrics, and database scoping.
+- `services/` voice-studio adapter, voice gateway, contact center, and agentic
+  orchestrator.
+- `web/` React + Carbon agent workspace built with Vite.
+- `infra/` platform Compose stack, Dockerfile, FreeSWITCH/FusionPBX templates,
+  nginx, Node-RED/n8n workflows, and systemd units.
+- `docs/` architecture blueprint, platform design, ADRs, production notes, and
+  the voice platform runbook.
 - `public/index.html` web-chat widget and agent inbox.
-- `test/` node:test suite including isolation tests.
+- `test/` core node:test suite including isolation tests.
 
 ## Voice, contact center, and agentic platform
 

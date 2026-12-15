@@ -1,12 +1,15 @@
 {
   "name": "omn-foni-ccaas-core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "workspaces": [
     "packages/*",
-    "services/*"
+    "services/*",
+    "web"
   ],
   "scripts": {
     "start": "node src/server.js",
@@ -21,5 +24,8 @@
     "voice:down": "docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice down",
     "voice:logs": "docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice logs -f"
   },
-  "dependencies": { "jose": "^6.2.18", "pg": "^8.13.1" }
+  "dependencies": {
+    "jose": "^6.2.18",
+    "pg": "^8.13.1"
+  }
 }

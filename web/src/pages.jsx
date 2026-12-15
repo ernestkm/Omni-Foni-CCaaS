@@ -1,0 +1,375 @@
+import { useEffect, useState } from 'react';
+import {
+  Button, InlineNotification, Loading, Tag, TextArea, TextInput, Tile,
+} from '@carbon/react';
+import { api, streamSse } from './api.js';
+
+function ErrorNote({ error, onClose }) {
+  if (!error) return null;
+  return (
+    <InlineNotification
+      kind="error"
+      title="Request failed"
+      subtitle={String(error)}
+      lowContrast
+      onCloseButtonClick={onClose}
+    />
+  );
+}
+
+export function InboxPage() {
+  const [conversations, setConversations] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [reply, setReply] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await api('/api/agent/conversations');
+      setConversations(result.conversations || []);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function open(conversation) {
+    setSelected(conversation);
+    setError('');
+    try {
+      const result = await api(`/api/agent/conversations/${conversation.id}/messages`);
+      setMessages(result.messages || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function send() {
+    if (!selected || !reply.trim()) return;
+    try {
+      await api(`/api/agent/conversations/${selected.id}/messages`, {
+        method: 'POST',
+        body: { body: reply.trim() },
+      });
+      setReply('');
+      await open(selected);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="split">
+      <section className="panel">
+        <div className="row">
+          <h2>Conversations</h2>
+          <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+        </div>
+        <ErrorNote error={error} onClose={() => setError('')} />
+        {loading ? <Loading small description="Loading" withOverlay={false} /> : null}
+        {conversations.map((conversation) => (
+          <button
+            type="button"
+            key={conversation.id}
+            className={`list-item ${selected?.id === conversation.id ? 'active' : ''}`}
+            onClick={() => open(conversation)}
+          >
+            <span>{conversation.id.slice(0, 8)}</span>
+            <Tag type="gray">{conversation.status}</Tag>
+            <span className="muted">{conversation.channel}</span>
+          </button>
+        ))}
+        {conversations.length === 0 && !loading
+          ? <p className="muted">No conversations yet.</p> : null}
+      </section>
+      <section className="panel">
+        <h2>{selected ? `Conversation ${selected.id.slice(0, 8)}` : 'Select a conversation'}</h2>
+        <div className="messages">
+          {messages.map((message) => (
+            <div key={message.id} className={`message ${message.sender}`}>
+              <strong>{message.sender}</strong>
+              <span>{message.body}</span>
+            </div>
+          ))}
+        </div>
+        <TextArea
+          id="reply"
+          labelText="Reply"
+          value={reply}
+          onChange={(event) => setReply(event.target.value)}
+          rows={2}
+        />
+        <Button size="sm" onClick={send} disabled={!selected || !reply.trim()}>Send reply</Button>
+      </section>
+    </div>
+  );
+}
+
+export function WallboardPage() {
+  const [snapshot, setSnapshot] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer;
+    const connect = () => {
+      streamSse('/platform/wallboard/stream', (event) => {
+        if (event.type === 'snapshot') setSnapshot(event.data);
+        else setEvents((previous) => [event, ...previous].slice(0, 8));
+      }, controller.signal)
+        .catch((err) => {
+          if (!controller.signal.aborted) setError(err.message);
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) timer = setTimeout(connect, 3000);
+        });
+    };
+    connect();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, []);
+
+  return (
+    <div>
+      <ErrorNote error={error} onClose={() => setError('')} />
+      <div className="stats">
+        <Tile><span className="stat">{snapshot?.waiting ?? 0}</span><span>Waiting</span></Tile>
+        <Tile><span className="stat">{snapshot?.available_agents ?? 0}</span><span>Available agents</span></Tile>
+        <Tile><span className="stat">{snapshot?.busy_agents ?? 0}</span><span>Busy agents</span></Tile>
+        <Tile><span className="stat">{snapshot?.sla_alerts ?? 0}</span><span>SLA alerts</span></Tile>
+      </div>
+      <div className="split">
+        <section className="panel">
+          <h2>Queues</h2>
+          {(snapshot?.queues || []).map((queue) => (
+            <Tile key={queue.id} className="queue">
+              <strong>{queue.name}</strong>
+              <Tag type="blue">{queue.strategy}</Tag>
+              <span>{queue.waiting} waiting</span>
+            </Tile>
+          ))}
+          {!snapshot ? <Loading small description="Connecting" withOverlay={false} /> : null}
+        </section>
+        <section className="panel">
+          <h2>Recent events</h2>
+          {events.map((event, index) => (
+            <Tile key={`${event.type}-${index}`} className="queue">
+              <Tag type="gray">{event.type}</Tag>
+              <code>{JSON.stringify(event.data).slice(0, 160)}</code>
+            </Tile>
+          ))}
+          {events.length === 0 ? <p className="muted">No events yet.</p> : null}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export function QueuesPage() {
+  const [queues, setQueues] = useState([]);
+  const [agents, setAgents] = useState([]);
+  const [reservation, setReservation] = useState(null);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    try {
+      const [queueResult, agentResult] = await Promise.all([
+        api('/platform/api/queues'),
+        api('/platform/api/agents'),
+      ]);
+      setQueues(queueResult.queues || []);
+      setAgents(agentResult.agents || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function dequeue(queueId) {
+    try {
+      const result = await api(`/platform/api/queues/${queueId}/dequeue`, { method: 'POST' });
+      if (result?.reservation) setReservation(result.reservation);
+      else setError('no eligible agent available');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function release() {
+    if (!reservation) return;
+    try {
+      await api(`/platform/api/reservations/${reservation.id}/release`, {
+        method: 'POST', body: { reason: 'released from UI' },
+      });
+      setReservation(null);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function setStatus(agent, status) {
+    try {
+      await api(`/platform/api/agents/${agent.id}/status`, { method: 'POST', body: { status } });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div>
+      <div className="row">
+        <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+        {reservation ? <Button size="sm" kind="danger" onClick={release}>Release reservation</Button> : null}
+      </div>
+      <ErrorNote error={error} onClose={() => setError('')} />
+      <div className="split">
+        <section className="panel">
+          <h2>Queues</h2>
+          {queues.map((queue) => (
+            <Tile key={queue.id} className="queue">
+              <strong>{queue.name}</strong>
+              <span>{queue.waiting} waiting</span>
+              <Tag type="blue">{queue.strategy}</Tag>
+              <Button size="sm" onClick={() => dequeue(queue.id)}>Dequeue</Button>
+            </Tile>
+          ))}
+          {queues.length === 0 ? <p className="muted">No queues registered.</p> : null}
+        </section>
+        <section className="panel">
+          <h2>Agents</h2>
+          {agents.map((agent) => (
+            <Tile key={agent.id} className="queue">
+              <strong>{agent.name || agent.id.slice(0, 8)}</strong>
+              <Tag type={agent.status === 'available' ? 'green' : 'gray'}>{agent.status}</Tag>
+              <span>{agent.load}/{agent.capacity} load</span>
+              <Button
+                size="sm"
+                kind="tertiary"
+                onClick={() => setStatus(agent, agent.status === 'available' ? 'away' : 'available')}
+              >
+                {agent.status === 'available' ? 'Set away' : 'Set available'}
+              </Button>
+            </Tile>
+          ))}
+          {agents.length === 0 ? <p className="muted">No agents registered.</p> : null}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export function ApprovalsPage() {
+  const [approvals, setApprovals] = useState([]);
+  const [reason, setReason] = useState('reviewed by supervisor');
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    try {
+      const result = await api('/ai/api/agentic/approvals');
+      setApprovals(result.approvals || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function decide(id, decision) {
+    try {
+      await api(`/ai/api/agentic/approvals/${id}/decide`, {
+        method: 'POST', body: { decision, reason },
+      });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div>
+      <div className="row">
+        <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+        <TextInput
+          id="approval-reason"
+          labelText="Decision reason"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
+      </div>
+      <ErrorNote error={error} onClose={() => setError('')} />
+      {approvals.map((approval) => (
+        <Tile key={approval.id} className="approval">
+          <div className="row">
+            <strong>{approval.tool}</strong>
+            <Tag type="red">{approval.risk}</Tag>
+            <Tag type="gray">{approval.status}</Tag>
+          </div>
+          <p>{approval.reason}</p>
+          <code>{approval.argsPreview}</code>
+          <div className="row">
+            <Button size="sm" onClick={() => decide(approval.id, 'approve')}>Approve</Button>
+            <Button size="sm" kind="danger" onClick={() => decide(approval.id, 'reject')}>Reject</Button>
+          </div>
+        </Tile>
+      ))}
+      {approvals.length === 0 ? <p className="muted">No pending approvals.</p> : null}
+    </div>
+  );
+}
+
+export function AiConsolePage() {
+  const [event, setEvent] = useState('call.completed');
+  const [text, setText] = useState('Where is my order?');
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [running, setRunning] = useState(false);
+
+  async function run() {
+    setRunning(true);
+    setError('');
+    setResult(null);
+    try {
+      setResult(await api('/ai/api/agentic/handle', {
+        method: 'POST', body: { event, text },
+      }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <div className="panel">
+      <TextInput
+        id="event"
+        labelText="Event type"
+        value={event}
+        onChange={(input) => setEvent(input.target.value)}
+      />
+      <TextArea
+        id="console-text"
+        labelText="Untrusted input"
+        value={text}
+        onChange={(input) => setText(input.target.value)}
+        rows={4}
+      />
+      <Button onClick={run} disabled={running}>{running ? 'Running' : 'Run agent'}</Button>
+      <ErrorNote error={error} onClose={() => setError('')} />
+      {result ? <pre className="result">{JSON.stringify(result, null, 2)}</pre> : null}
+    </div>
+  );
+}

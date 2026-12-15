@@ -88,7 +88,7 @@ services:
       CALL_CONTEXT_SECRET: ${CALL_CONTEXT_SECRET:?set CALL_CONTEXT_SECRET}
       FREESWITCH_ESL_HOST: ${FREESWITCH_ESL_HOST:-host.docker.internal}
       FREESWITCH_ESL_PORT: ${FREESWITCH_ESL_PORT:-8021}
-      FREESWITCH_ESL_PASSWORD: ${FREESWITCH_ESL_PASSWORD:?set FREESWITCH_ESL_PASSWORD}
+      FREESWITCH_ESL_PASSWORD: ${FREESWITCH_ESL_PASSWORD:-}
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:?set OLLAMA_MODEL}
       OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:?set OLLAMA_EMBED_MODEL}
@@ -137,12 +137,15 @@ services:
       KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-ccaas-spa}
     ports:
       - "127.0.0.1:18100:18100"
+    extra_hosts:
+      - ofapp.hostedservices.cloud:host-gateway
     depends_on:
       postgres:
         condition: service_healthy
     networks:
       - app_net
       - data_net
+      - host_access_net
     mem_limit: 512m
 
   agentic:
@@ -172,6 +175,8 @@ services:
       KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-ccaas-spa}
     ports:
       - "127.0.0.1:18101:18101"
+    extra_hosts:
+      - ofapp.hostedservices.cloud:host-gateway
     depends_on:
       postgres:
         condition: service_healthy
@@ -181,6 +186,7 @@ services:
       - app_net
       - ai_net
       - data_net
+      - host_access_net
     mem_limit: 1g
 
   workflow:
