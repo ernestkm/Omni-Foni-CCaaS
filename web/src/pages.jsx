@@ -21,10 +21,20 @@ function ErrorNote({ error, onClose }) {
   );
 }
 
+export function EmptyState({ title, description }) {
+  return (
+    <div className="empty">
+      <h3>{title}</h3>
+      {description ? <p className="muted">{description}</p> : null}
+    </div>
+  );
+}
+
 export function InboxPage() {
   const [conversations, setConversations] = useState([]);
   const [selected, setSelected] = useState(null);
   const [messages, setMessages] = useState([]);
+  const [query, setQuery] = useState('');
   const [reply, setReply] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -69,49 +79,122 @@ export function InboxPage() {
 
   useEffect(() => { load(); }, []);
 
+  const needle = query.trim().toLowerCase();
+  const filtered = conversations.filter((conversation) => (
+    !needle
+    || conversation.id.toLowerCase().includes(needle)
+    || String(conversation.channel || '').toLowerCase().includes(needle)
+    || String(conversation.status || '').toLowerCase().includes(needle)
+  ));
+
   return (
-    <div className="split">
-      <section className="panel">
+    <div className="inbox">
+      <aside className="panel inbox-list">
         <div className="row">
           <h2>Conversations</h2>
           <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
         </div>
+        <TextInput
+          id="conversation-search"
+          labelText="Search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
         <ErrorNote error={error} onClose={() => setError('')} />
         {loading ? <Loading small description="Loading" withOverlay={false} /> : null}
-        {conversations.map((conversation) => (
-          <button
-            type="button"
-            key={conversation.id}
-            className={`list-item ${selected?.id === conversation.id ? 'active' : ''}`}
-            onClick={() => open(conversation)}
-          >
-            <span>{conversation.id.slice(0, 8)}</span>
-            <Tag type="gray">{conversation.status}</Tag>
-            <span className="muted">{conversation.channel}</span>
-          </button>
-        ))}
-        {conversations.length === 0 && !loading
-          ? <p className="muted">No conversations yet.</p> : null}
-      </section>
-      <section className="panel">
-        <h2>{selected ? `Conversation ${selected.id.slice(0, 8)}` : 'Select a conversation'}</h2>
-        <div className="messages">
-          {messages.map((message) => (
-            <div key={message.id} className={`message ${message.sender}`}>
-              <strong>{message.sender}</strong>
-              <span>{message.body}</span>
-            </div>
+        <div className="inbox-scroll">
+          {filtered.map((conversation) => (
+            <button
+              type="button"
+              key={conversation.id}
+              className={`conversation ${selected?.id === conversation.id ? 'active' : ''}`}
+              onClick={() => open(conversation)}
+            >
+              <div className="row">
+                <strong>{conversation.id.slice(0, 8)}</strong>
+                <Tag type="gray">{conversation.status}</Tag>
+              </div>
+              <span className="muted">
+                {conversation.channel}
+                {conversation.created_at
+                  ? ` · ${new Date(conversation.created_at).toLocaleString()}` : ''}
+              </span>
+            </button>
           ))}
+          {filtered.length === 0 && !loading
+            ? <p className="muted">No conversations match.</p> : null}
         </div>
-        <TextArea
-          id="reply"
-          labelText="Reply"
-          value={reply}
-          onChange={(event) => setReply(event.target.value)}
-          rows={2}
-        />
-        <Button size="sm" onClick={send} disabled={!selected || !reply.trim()}>Send reply</Button>
+      </aside>
+
+      <section className="panel inbox-thread">
+        {selected ? (
+          <>
+            <div className="row thread-head">
+              <h2>Conversation {selected.id.slice(0, 8)}</h2>
+              <Tag type="blue">{selected.channel}</Tag>
+              <Tag type="gray">{selected.status}</Tag>
+            </div>
+            <div className="messages">
+              {messages.map((message) => (
+                <div
+                  key={message.id}
+                  className={`bubble ${message.sender === 'agent' ? 'outbound' : 'inbound'}`}
+                >
+                  <span className="bubble-meta">
+                    {message.sender}
+                    {message.created_at
+                      ? ` · ${new Date(message.created_at).toLocaleTimeString()}` : ''}
+                  </span>
+                  <span>{message.body}</span>
+                </div>
+              ))}
+              {messages.length === 0 ? <p className="muted">No messages yet.</p> : null}
+            </div>
+            <div className="composer">
+              <TextArea
+                id="reply"
+                labelText="Reply"
+                value={reply}
+                onChange={(event) => setReply(event.target.value)}
+                rows={2}
+              />
+              <Button size="sm" onClick={send} disabled={!reply.trim()}>Send reply</Button>
+            </div>
+          </>
+        ) : (
+          <EmptyState
+            title="Select a conversation"
+            description="Pick a conversation from the list to read and reply."
+          />
+        )}
       </section>
+
+      <aside className="panel inbox-context">
+        <h2>Context</h2>
+        {selected ? (
+          <>
+            <dl className="context-list">
+              <dt>Conversation</dt><dd>{selected.id}</dd>
+              <dt>Channel</dt><dd>{selected.channel}</dd>
+              <dt>Status</dt><dd>{selected.status}</dd>
+              <dt>Messages</dt><dd>{messages.length}</dd>
+              {selected.created_at ? (
+                <>
+                  <dt>Created</dt>
+                  <dd>{new Date(selected.created_at).toLocaleString()}</dd>
+                </>
+              ) : null}
+            </dl>
+            <Button
+              size="sm"
+              kind="ghost"
+              onClick={() => navigator.clipboard?.writeText(selected.id)}
+            >
+              Copy conversation ID
+            </Button>
+          </>
+        ) : <p className="muted">No conversation selected.</p>}
+      </aside>
     </div>
   );
 }

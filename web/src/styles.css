@@ -249,3 +249,131 @@ body {
     display: none;
   }
 }
+
+/* Agent inbox workspace */
+.inbox {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr) 260px;
+  gap: 1rem;
+  min-height: 60vh;
+}
+
+.inbox-list,
+.inbox-thread,
+.inbox-context {
+  min-height: 60vh;
+}
+
+.inbox-scroll {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  max-height: 60vh;
+}
+
+.conversation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.6rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--cds-border-subtle);
+  border-left: 3px solid transparent;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.conversation:hover {
+  background: var(--cds-layer-hover);
+}
+
+.conversation.active {
+  background: var(--cds-layer-selected);
+  border-left-color: var(--cds-border-interactive);
+}
+
+.thread-head {
+  justify-content: space-between;
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
+}
+
+.bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  max-width: 80%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 2px;
+  background: var(--cds-layer-accent);
+}
+
+.bubble.inbound {
+  align-self: flex-start;
+}
+
+.bubble.outbound {
+  align-self: flex-end;
+  background: var(--cds-layer-selected);
+}
+
+.bubble-meta {
+  color: var(--cds-text-secondary);
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.context-list {
+  display: grid;
+  grid-template-columns: 90px 1fr;
+  gap: 0.4rem 0.6rem;
+  margin: 0 0 1rem;
+}
+
+.context-list dt {
+  color: var(--cds-text-secondary);
+  font-size: 0.75rem;
+}
+
+.context-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-height: 40vh;
+  text-align: center;
+}
+
+@media (max-width: 1100px) {
+  .inbox {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+
+  .inbox-context {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 720px) {
+  .inbox {
+    grid-template-columns: 1fr;
+  }
+
+  .inbox-context {
+    grid-column: auto;
+  }
+}
