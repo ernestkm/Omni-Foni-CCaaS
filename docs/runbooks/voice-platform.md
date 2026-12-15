@@ -214,6 +214,24 @@ Retention:
 
 Change the defaults per tenant contract and document the legal basis.
 
+Run the retention job as a dry run first:
+
+```sh
+set -a; . ./.env.voice; set +a
+ADMIN_DATABASE_URL=postgres://... node scripts/retention.js
+```
+
+Apply deletions only after reviewing the counts:
+
+```sh
+RETENTION_CONFIRM=1 ADMIN_DATABASE_URL=postgres://... node scripts/retention.js --apply
+```
+
+Policies are tunable with `RETENTION_CDR_DAYS`, `RETENTION_SUMMARY_DAYS`,
+`RETENTION_APPROVAL_DAYS`, `RETENTION_AUDIT_DAYS`, `RETENTION_MESSAGE_DAYS`,
+and `RETENTION_RECORDING_DAYS`. The `omni-retention.timer` runs the job daily
+at 03:15 with a randomized delay.
+
 ## 10. Troubleshooting
 
 | Symptom | Likely cause | Check | Fix |

@@ -1,0 +1,13 @@
+[Unit]
+Description=Omni-Foni data retention job
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/omni/voice-platform.env
+Environment=RETENTION_CONFIRM=1
+ExecStart=/usr/bin/node /opt/omni/scripts/retention.js --apply
+Nice=10
+IOSchedulingClass=idle
