@@ -25,6 +25,7 @@ export function loadConfig(env = process.env) {
       timeoutMs: readInt(env, 'OLLAMA_TIMEOUT_MS', { fallback: 30000, min: 500, max: 300000 }),
     },
     workflowToken: readString(env, 'WORKFLOW_TOKEN', { fallback: undefined, min: 16 }),
+    workflowAdminUrl: readString(env, 'WORKFLOW_ADMIN_URL', { fallback: 'http://workflow:1880' }),
     workflow: {
       url: readString(env, 'WORKFLOW_WEBHOOK_URL', { fallback: undefined }),
       secret: readString(env, 'WORKFLOW_SECRET', { fallback: undefined }),

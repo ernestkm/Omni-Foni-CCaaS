@@ -3,8 +3,8 @@ import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
-  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, requireString,
-  requireUuid, sendError, sendJson,
+  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, requireArray,
+  requireEnum, requireString, requireUuid, sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createValidator } from './schemas.js';
@@ -24,6 +24,7 @@ import {
 } from './rag.js';
 import { createIngestor } from './ingest.js';
 import { createWorkflowAdapter } from './workflow.js';
+import { fetchWorkflowSummary } from './workflows.js';
 
 function tokenMatches(given, expected) {
   if (typeof given !== 'string' || typeof expected !== 'string') return false;
@@ -90,6 +91,28 @@ export function createAgenticServer({
     });
     metrics.observe('agentic_handle_ms', {}, Date.now() - started);
     metrics.inc('agentic_requests_total', { result: result.status });
+    sendJson(res, 200, result);
+  });
+  router.post('/api/agentic/chat', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const body = await readJson(req, { limit: 256 * 1024 });
+    const messages = requireArray(body.messages, 'messages', { min: 1, max: 20 }).map((message) => ({
+      role: requireEnum(message.role, 'role', ['user', 'assistant']),
+      content: requireString(message.content, 'content', { min: 1, max: 8000 }),
+    }));
+    const lastUser = [...messages].reverse().find((message) => message.role === 'user');
+    if (!lastUser) throw new ValidationError('a user message is required');
+    const started = Date.now();
+    const result = await orchestrator.handle({
+      tenantId: identity.tenantId,
+      actor: String(body.actor || identity.subject || 'agent').slice(0, 200),
+      event: 'chat.message',
+      text: lastUser.content,
+      history: messages.slice(0, -1),
+      metadata: { channel: 'web-copilot' },
+    });
+    metrics.observe('agentic_chat_ms', {}, Date.now() - started);
+    metrics.inc('agentic_chat_total', { result: result.status });
     sendJson(res, 200, result);
   });
   router.post('/api/agentic/knowledge', async (req, res) => {
@@ -183,6 +206,11 @@ export function createAgenticServer({
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     if (!audit?.list) throw new ValidationError('audit store unavailable', 503);
     sendJson(res, 200, { valid: await audit.verify(identity.tenantId) });
+  });
+  router.get('/api/agentic/workflows', async (req, res) => {
+    requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const summary = await fetchWorkflowSummary({ url: config.workflowAdminUrl });
+    sendJson(res, 200, { configured: Boolean(config.workflowToken), ...summary });
   });
   router.get('/api/agentic/workflow-events', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);

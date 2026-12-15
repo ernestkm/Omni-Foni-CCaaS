@@ -78,6 +78,41 @@ test('orchestrator executes reads, queues writes, audits, and notifies the workf
   assert.equal(audit.verify(), true);
 });
 
+test('conversation history is passed to the planner', async () => {
+  let captured;
+  const validator = createValidator();
+  const tools = createToolRegistry({
+    validator, handlers: { 'kb.search': async () => ({ hits: 1 }) },
+  });
+  const orchestrator = createOrchestrator({
+    planner: {
+      plan: async ({ messages }) => {
+        captured = messages;
+        return { intent: 'help', confidence: 0.9, steps: [] };
+      },
+    },
+    validator,
+    tools,
+    approvals: createApprovalStore({ now: () => 1000 }),
+    audit: createAuditChain({ now: () => 1000 }),
+    now: () => 1000,
+  });
+  await orchestrator.handle({
+    tenantId: TENANT,
+    actor: 'agent',
+    event: 'chat.message',
+    text: 'where is my order',
+    history: [
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: 'hello' },
+    ],
+  });
+  assert.equal(captured.length, 3);
+  assert.equal(captured[0].role, 'user');
+  assert.equal(captured[1].role, 'assistant');
+  assert.match(captured[2].content, /where is my order/);
+});
+
 test('invalid model plans are rejected before any tool runs', async () => {
   const { orchestrator, audit } = build({
     intent: 'bad', confidence: 5,

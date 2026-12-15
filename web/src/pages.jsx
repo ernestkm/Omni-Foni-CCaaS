@@ -7,6 +7,7 @@ import {
 } from 'sip.js';
 import { api, streamSse } from './api.js';
 import { getToken } from './auth.js';
+import { BarList, Donut, StatTile } from './charts.jsx';
 
 function ErrorNote({ error, onClose }) {
   if (!error) return null;
@@ -228,12 +229,12 @@ export function SupervisorDashboardPage() {
       </div>
       <ErrorNote error={error} onClose={() => setError('')} />
       <div className="stats">
-        <Tile><span className="stat">{snapshot?.waiting ?? 0}</span><span>Waiting</span></Tile>
-        <Tile><span className="stat">{snapshot?.available_agents ?? 0}</span><span>Available agents</span></Tile>
-        <Tile><span className="stat">{snapshot?.busy_agents ?? 0}</span><span>Busy agents</span></Tile>
-        <Tile><span className="stat">{calls.length}</span><span>Active calls</span></Tile>
-        <Tile><span className="stat">{approvals.length}</span><span>Pending approvals</span></Tile>
-        <Tile><span className="stat">{snapshot?.sla_alerts ?? 0}</span><span>SLA alerts</span></Tile>
+        <StatTile label="Waiting" value={snapshot?.waiting ?? 0} tone="warning" />
+        <StatTile label="Available agents" value={snapshot?.available_agents ?? 0} tone="success" />
+        <StatTile label="Busy agents" value={snapshot?.busy_agents ?? 0} tone="accent" />
+        <StatTile label="Active calls" value={calls.length} />
+        <StatTile label="Pending approvals" value={approvals.length} tone="danger" />
+        <StatTile label="SLA alerts" value={snapshot?.sla_alerts ?? 0} tone="danger" />
       </div>
       <div className="split">
         <section className="panel">
@@ -1322,57 +1323,222 @@ export function ReportsPage() {
       </div>
       <ErrorNote error={error} onClose={() => setError('')} />
       <div className="stats">
-        <Tile><span className="stat">{summary.queues}</span><span>Queues</span></Tile>
-        <Tile><span className="stat">{waiting}</span><span>Waiting</span></Tile>
-        <Tile><span className="stat">{summary.reservations}</span><span>Reservations</span></Tile>
-        <Tile><span className="stat">{summary.callbacks}</span><span>Callbacks</span></Tile>
+        <StatTile label="Queues" value={summary.queues} />
+        <StatTile label="Waiting" value={waiting} tone="warning" />
+        <StatTile label="Reservations" value={summary.reservations} tone="success" />
+        <StatTile label="Callbacks" value={summary.callbacks} tone="accent" />
       </div>
+      <div className="chart-grid">
+        <BarList
+          title="Waiting by queue"
+          data={Object.fromEntries((summary.waitingByQueue || []).map((queue) => [queue.name, queue.waiting]))}
+          valueLabel="waiting"
+        />
+        <Donut title="Agents by status" data={summary.agentsByStatus} />
+        <BarList title="Messages by channel" data={summary.messagesByChannel} valueLabel="messages" />
+        <BarList title="Callbacks by status" data={summary.callbacksByStatus} valueLabel="callbacks" />
+      </div>
+    </div>
+  );
+}
+
+export function CopilotPage() {
+  const [messages, setMessages] = useState([
+    { role: 'assistant', content: 'Ask me about a call, a customer, or the knowledge base.' },
+  ]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [toolResults, setToolResults] = useState([]);
+  const [approvals, setApprovals] = useState([]);
+  const [error, setError] = useState('');
+
+  async function send() {
+    const text = input.trim();
+    if (!text || busy) return;
+    const next = [...messages, { role: 'user', content: text }];
+    setMessages(next);
+    setInput('');
+    setBusy(true);
+    setError('');
+    setToolResults([]);
+    setApprovals([]);
+    try {
+      const result = await api('/ai/api/agentic/chat', {
+        method: 'POST',
+        body: {
+          messages: next.map((message) => ({
+            role: message.role, content: message.content,
+          })),
+        },
+      });
+      setMessages((current) => [
+        ...current,
+        { role: 'assistant', content: result.reply || '(no reply)' },
+      ]);
+      setToolResults((result.results || []).map((row) => ({
+        tool: row.tool, status: row.status,
+      })));
+      setApprovals((result.results || [])
+        .filter((row) => row.approval)
+        .map((row) => row.approval.id));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="split">
+      <section className="panel">
+        <div className="row">
+          <h2>Copilot</h2>
+          <Tag type="blue">RAG + tools</Tag>
+        </div>
+        <div className="messages">
+          {messages.map((message, index) => (
+            <div
+              key={index}
+              className={`bubble ${message.role === 'assistant' ? 'inbound' : 'outbound'}`}
+            >
+              <span className="bubble-meta">{message.role}</span>
+              <span>{message.content}</span>
+            </div>
+          ))}
+          {busy ? <Loading small description="Thinking" withOverlay={false} /> : null}
+        </div>
+        <div className="composer">
+          <TextArea
+            id="copilot-input"
+            labelText="Message"
+            rows={3}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                send();
+              }
+            }}
+          />
+          <Button size="sm" onClick={send} disabled={busy || !input.trim()}>Send</Button>
+        </div>
+        <ErrorNote error={error} onClose={() => setError('')} />
+      </section>
+      <section className="panel">
+        <h2>Tool activity</h2>
+        {toolResults.map((row, index) => (
+          <Tile key={`${row.tool}-${index}`} className="queue">
+            <Tag type="gray">{row.tool}</Tag>
+            <span>{row.status}</span>
+          </Tile>
+        ))}
+        {approvals.map((id) => (
+          <Tile key={id} className="queue">
+            <Tag type="red">approval</Tag>
+            <code>{id}</code>
+          </Tile>
+        ))}
+        {toolResults.length === 0 && approvals.length === 0
+          ? <p className="muted">No tool activity in this turn.</p> : null}
+      </section>
+    </div>
+  );
+}
+
+export function WorkflowsPage() {
+  const [flows, setFlows] = useState(null);
+  const [events, setEvents] = useState([]);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    const [flowResult, eventResult] = await Promise.allSettled([
+      api('/ai/api/agentic/workflows'),
+      api('/ai/api/agentic/workflow-events'),
+    ]);
+    if (flowResult.status === 'fulfilled') setFlows(flowResult.value);
+    if (eventResult.status === 'fulfilled') setEvents(eventResult.value.events || []);
+    const failure = [flowResult, eventResult].find((result) => result.status === 'rejected');
+    if (failure) setError(failure.reason.message);
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <h2>Agent workflows</h2>
+        <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+        {flows ? (
+          <Tag type={flows.available ? 'green' : 'red'}>
+            {flows.available ? 'Node-RED online' : 'Node-RED offline'}
+          </Tag>
+        ) : null}
+        {flows ? (
+          <Tag type={flows.configured ? 'blue' : 'gray'}>
+            {flows.configured ? 'intake token configured' : 'intake token missing'}
+          </Tag>
+        ) : null}
+      </div>
+      <ErrorNote error={error} onClose={() => setError('')} />
       <div className="split">
         <section className="panel">
-          <h2>Waiting by queue</h2>
-          <table className="cds--data-table">
-            <thead><tr><th>Queue</th><th>Waiting</th></tr></thead>
-            <tbody>
-              {(summary.waitingByQueue || []).map((queue) => (
-                <tr key={queue.id}><td>{queue.name}</td><td>{queue.waiting}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <h2>Flows</h2>
+          {(flows?.flows || []).map((flow) => (
+            <Tile key={flow.id} className="approval">
+              <div className="row">
+                <strong>{flow.label}</strong>
+                <Tag type="blue">{flow.nodes} nodes</Tag>
+              </div>
+              <div className="row">
+                {flow.types.map((entry) => (
+                  <Tag key={entry.type} type="gray">{entry.type} x{entry.count}</Tag>
+                ))}
+              </div>
+            </Tile>
+          ))}
+          {flows && flows.flows.length === 0
+            ? <p className="muted">No flows returned.</p> : null}
         </section>
         <section className="panel">
-          <h2>Agents by status</h2>
-          <table className="cds--data-table">
-            <thead><tr><th>Status</th><th>Agents</th></tr></thead>
-            <tbody>
-              {Object.entries(summary.agentsByStatus || {}).map(([status, count]) => (
-                <tr key={status}><td>{status}</td><td>{count}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-        <section className="panel">
-          <h2>Messages by channel</h2>
-          <table className="cds--data-table">
-            <thead><tr><th>Channel</th><th>Messages</th></tr></thead>
-            <tbody>
-              {Object.entries(summary.messagesByChannel || {}).map(([channel, count]) => (
-                <tr key={channel}><td>{channel}</td><td>{count}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-        <section className="panel">
-          <h2>Callbacks by status</h2>
-          <table className="cds--data-table">
-            <thead><tr><th>Status</th><th>Callbacks</th></tr></thead>
-            <tbody>
-              {Object.entries(summary.callbacksByStatus || {}).map(([status, count]) => (
-                <tr key={status}><td>{status}</td><td>{count}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <h2>How to use</h2>
+          <p className="muted">
+            Post an event to the Node-RED webhook. The flow validates it and
+            forwards it to the platform intake.
+          </p>
+          <pre className="result">{`POST http://127.0.0.1:1880/omni/agentic
+Content-Type: application/json
+
+{
+  "id": "<uuid>",
+  "tenantId": "<tenant-uuid>",
+  "type": "postcall.requested",
+  "data": { "callId": "<uuid>" }
+}`}</pre>
+          <p className="muted">
+            The Node-RED editor is internal-only at http://127.0.0.1:1880.
+            The workflow token is held in the container environment and is
+            never shown here.
+          </p>
         </section>
       </div>
+      <section className="panel">
+        <h2>Recent workflow events</h2>
+        <table className="cds--data-table">
+          <thead><tr><th>Type</th><th>Status</th><th>Received</th></tr></thead>
+          <tbody>
+            {events.map((event) => (
+              <tr key={event.id}>
+                <td>{event.type}</td>
+                <td>{event.status}</td>
+                <td>{event.created_at ? new Date(event.created_at).toLocaleString() : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {events.length === 0 ? <p className="muted">No workflow events yet.</p> : null}
+      </section>
     </div>
   );
 }

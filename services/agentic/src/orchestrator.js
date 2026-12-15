@@ -12,7 +12,9 @@ export function createOrchestrator({
   if (!audit) throw new Error('audit is required');
 
   return {
-    async handle({ tenantId, actor, event, text, metadata = {} }) {
+    async handle({
+      tenantId, actor, event, text, metadata = {}, history = [],
+    }) {
       requireUuid(tenantId, 'tenantId');
       const injection = detectInjection(text);
       const clean = sanitizeUntrusted(text);
@@ -32,15 +34,27 @@ export function createOrchestrator({
 
       let plan;
       try {
+        const historyMessages = (Array.isArray(history) ? history : [])
+          .slice(-6)
+          .map((message) => ({
+            role: message.role === 'assistant' ? 'assistant' : 'user',
+            content: message.role === 'assistant'
+              ? String(message.content || '').slice(0, 4000)
+              : sanitizeUntrusted(message.content, { maxLength: 2000 }),
+          }))
+          .filter((message) => message.content);
         plan = await planner.plan({
-          messages: [{
-            role: 'user',
-            content: [
-              `Event: ${String(event ?? 'unknown').slice(0, 100)}`,
-              clean,
-              knowledge ? `Knowledge:\n${knowledge}` : '',
-            ].filter(Boolean).join('\n\n'),
-          }],
+          messages: [
+            ...historyMessages,
+            {
+              role: 'user',
+              content: [
+                `Event: ${String(event ?? 'unknown').slice(0, 100)}`,
+                clean,
+                knowledge ? `Knowledge:\n${knowledge}` : '',
+              ].filter(Boolean).join('\n\n'),
+            },
+          ],
         });
       } catch (err) {
         await audit.append({
@@ -57,7 +71,12 @@ export function createOrchestrator({
           inputHash, reason: String(validated.errors).slice(0, 500),
           injection: injection.matches,
         });
-        return { status: 'rejected', reason: 'invalid_plan', injection: injection.matches };
+        return {
+          status: 'rejected',
+          reason: 'invalid_plan',
+          reply: 'I could not complete that request. Please rephrase it or ask a human agent.',
+          injection: injection.matches,
+        };
       }
 
       const safePlan = validated.value;

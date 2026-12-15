@@ -1,7 +1,128 @@
+:root {
+  --omni-brand: #0f62fe;
+  --omni-brand-strong: #0043ce;
+  --omni-accent: #08bdba;
+  --omni-success: #24a148;
+  --omni-warning: #f1c21b;
+  --omni-danger: #da1e28;
+  --chart-1: #0f62fe;
+  --chart-2: #08bdba;
+  --chart-3: #8a3ffc;
+  --chart-4: #ff832b;
+  --chart-5: #24a148;
+  --chart-6: #d02670;
+  --cds-interactive: var(--omni-brand);
+  --cds-focus: var(--omni-brand);
+  --cds-border-interactive: var(--omni-brand);
+  --cds-support-success: var(--omni-success);
+  --cds-support-warning: var(--omni-warning);
+  --cds-support-error: var(--omni-danger);
+}
+
 html,
 body,
 #root {
   min-height: 100%;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin-right: 0.55rem;
+  background: var(--omni-brand);
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.cds--header__name {
+  display: flex;
+  align-items: center;
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 1rem;
+  background: var(--cds-layer);
+  border-top: 3px solid var(--omni-brand);
+}
+
+.stat-tile.tone-accent { border-top-color: var(--omni-accent); }
+.stat-tile.tone-success { border-top-color: var(--omni-success); }
+.stat-tile.tone-warning { border-top-color: var(--omni-warning); }
+.stat-tile.tone-danger { border-top-color: var(--omni-danger); }
+
+.stat-tile .stat {
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.65rem;
+}
+
+.bar-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.bar-track {
+  height: 0.6rem;
+  background: var(--cds-layer-accent);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+}
+
+.donut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.donut {
+  width: 120px;
+  height: 120px;
+  flex: 0 0 auto;
+}
+
+.donut-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.85rem;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.4rem;
+  vertical-align: middle;
 }
 
 body {
@@ -218,6 +339,11 @@ body {
 }
 
 @media (max-width: 720px) {
+  .donut-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
   .shell {
     grid-template-columns: 1fr;
   }

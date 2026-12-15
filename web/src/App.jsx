@@ -6,9 +6,9 @@ import {
   getClaims, getToken, handleRedirect, signIn, signOut,
 } from './auth.js';
 import {
-  AiConsolePage, ApprovalsPage, AuditPage, CallHistoryPage, InboxPage, KnowledgePage,
-  MessagesPage, PbxPage, PostCallPage, QueuesPage, ReportsPage, SoftphonePage,
-  SupervisorDashboardPage, VoicemailPage, WallboardPage,
+  AiConsolePage, ApprovalsPage, AuditPage, CallHistoryPage, CopilotPage, InboxPage,
+  KnowledgePage, MessagesPage, PbxPage, PostCallPage, QueuesPage, ReportsPage,
+  SoftphonePage, SupervisorDashboardPage, VoicemailPage, WallboardPage, WorkflowsPage,
 } from './pages.jsx';
 
 const WORKSPACES = [
@@ -17,6 +17,7 @@ const WORKSPACES = [
     label: 'Agent',
     pages: [
       ['inbox', 'Inbox'],
+      ['copilot', 'Copilot'],
       ['messages', 'Messages'],
       ['voicemail', 'Voicemail'],
       ['softphone', 'Softphone'],
@@ -41,6 +42,7 @@ const WORKSPACES = [
     label: 'Admin',
     pages: [
       ['pbx', 'PBX'],
+      ['workflows', 'Workflows'],
       ['audit', 'Audit'],
       ['ai', 'AI Console'],
     ],
@@ -52,6 +54,7 @@ const ALL_PAGES = WORKSPACES.flatMap((workspace) => workspace.pages);
 function Page({ id }) {
   switch (id) {
     case 'inbox': return <InboxPage />;
+    case 'copilot': return <CopilotPage />;
     case 'messages': return <MessagesPage />;
     case 'voicemail': return <VoicemailPage />;
     case 'softphone': return <SoftphonePage />;
@@ -64,6 +67,7 @@ function Page({ id }) {
     case 'knowledge': return <KnowledgePage />;
     case 'postcall': return <PostCallPage />;
     case 'pbx': return <PbxPage />;
+    case 'workflows': return <WorkflowsPage />;
     case 'audit': return <AuditPage />;
     case 'ai': return <AiConsolePage />;
     default: return null;
@@ -137,7 +141,10 @@ export default function App() {
   return (
     <>
       <Header aria-label="Omni-Foni CCaaS">
-        <HeaderName href="/" prefix="Omni-Foni">CCaaS</HeaderName>
+        <HeaderName href="/" prefix="">
+          <span className="brand-mark" aria-hidden="true">OF</span>
+          Omni-Foni CCaaS
+        </HeaderName>
         <HeaderGlobalBar>
           <span className="header-meta">
             {(claims?.tenant_id || 'tenant').slice(0, 8)}
