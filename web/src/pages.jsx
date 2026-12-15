@@ -741,6 +741,13 @@ export function PbxPage() {
   const [domains, setDomains] = useState([]);
   const [extensions, setExtensions] = useState([]);
   const [ringGroups, setRingGroups] = useState([]);
+  const [ivrMenus, setIvrMenus] = useState([]);
+  const [ivrNumber, setIvrNumber] = useState('');
+  const [ivrName, setIvrName] = useState('');
+  const [ivrGreeting, setIvrGreeting] = useState('');
+  const [ivrTimeout, setIvrTimeout] = useState('5');
+  const [ivrAttempts, setIvrAttempts] = useState('3');
+  const [ivrOptions, setIvrOptions] = useState([{ digit: '1', target: '' }]);
   const [domainName, setDomainName] = useState('pbx.omni.local');
   const [domainContext, setDomainContext] = useState('default');
   const [domainId, setDomainId] = useState('');
@@ -756,14 +763,16 @@ export function PbxPage() {
   async function load() {
     setError('');
     try {
-      const [domainResult, extensionResult, ringResult] = await Promise.all([
+      const [domainResult, extensionResult, ringResult, ivrResult] = await Promise.all([
         api('/pbx/api/pbx/domains'),
         api('/pbx/api/pbx/extensions'),
         api('/pbx/api/pbx/ring-groups'),
+        api('/pbx/api/pbx/ivr-menus'),
       ]);
       setDomains(domainResult.domains || []);
       setExtensions(extensionResult.extensions || []);
       setRingGroups(ringResult.ringGroups || []);
+      setIvrMenus(ivrResult.ivrMenus || []);
       if (!domainId && domainResult.domains?.[0]) setDomainId(domainResult.domains[0].id);
     } catch (err) {
       setError(err.message);
@@ -811,6 +820,36 @@ export function PbxPage() {
       setRgNumber('');
       setRgName('');
       setRgMembers('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  function updateIvrOption(index, field, value) {
+    setIvrOptions((rows) => rows.map((row, position) => (
+      position === index ? { ...row, [field]: value } : row
+    )));
+  }
+
+  async function createIvr() {
+    try {
+      await api('/pbx/api/pbx/ivr-menus', {
+        method: 'POST',
+        body: {
+          domainId,
+          number: ivrNumber,
+          name: ivrName,
+          greeting: ivrGreeting.trim() || undefined,
+          timeoutSeconds: Number(ivrTimeout) || 5,
+          maxAttempts: Number(ivrAttempts) || 3,
+          options: ivrOptions.filter((row) => row.digit.trim() && row.target.trim()),
+        },
+      });
+      setIvrNumber('');
+      setIvrName('');
+      setIvrGreeting('');
+      setIvrOptions([{ digit: '1', target: '' }]);
       await load();
     } catch (err) {
       setError(err.message);
@@ -975,6 +1014,96 @@ export function PbxPage() {
           </tbody>
         </table>
         {ringGroups.length === 0 ? <p className="muted">No ring groups yet.</p> : null}
+      </section>
+
+      <section className="panel">
+        <h2>IVR menus</h2>
+        <div className="row">
+          {domainSelect}
+          <TextInput
+            id="ivr-number"
+            labelText="Number"
+            value={ivrNumber}
+            onChange={(event) => setIvrNumber(event.target.value)}
+          />
+          <TextInput
+            id="ivr-name"
+            labelText="Name"
+            value={ivrName}
+            onChange={(event) => setIvrName(event.target.value)}
+          />
+          <TextInput
+            id="ivr-greeting"
+            labelText="Greeting sound or tone_stream"
+            value={ivrGreeting}
+            onChange={(event) => setIvrGreeting(event.target.value)}
+          />
+          <TextInput
+            id="ivr-timeout"
+            labelText="Timeout seconds"
+            value={ivrTimeout}
+            onChange={(event) => setIvrTimeout(event.target.value)}
+          />
+          <TextInput
+            id="ivr-attempts"
+            labelText="Max attempts"
+            value={ivrAttempts}
+            onChange={(event) => setIvrAttempts(event.target.value)}
+          />
+        </div>
+        {ivrOptions.map((option, index) => (
+          <div className="row" key={index}>
+            <TextInput
+              id={`ivr-digit-${index}`}
+              labelText="Digit"
+              value={option.digit}
+              onChange={(event) => updateIvrOption(index, 'digit', event.target.value)}
+            />
+            <TextInput
+              id={`ivr-target-${index}`}
+              labelText="Target extension or ring group"
+              value={option.target}
+              onChange={(event) => updateIvrOption(index, 'target', event.target.value)}
+            />
+            <Button
+              size="sm"
+              kind="ghost"
+              onClick={() => setIvrOptions((rows) => rows.filter((_, position) => position !== index))}
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+        <div className="row">
+          <Button
+            size="sm"
+            kind="tertiary"
+            onClick={() => setIvrOptions((rows) => [...rows, { digit: '', target: '' }])}
+          >
+            Add option
+          </Button>
+          <Button
+            size="sm"
+            onClick={createIvr}
+            disabled={!domainId || !ivrNumber.trim() || !ivrName.trim()
+              || ivrOptions.every((row) => !row.digit.trim() || !row.target.trim())}
+          >
+            Create IVR
+          </Button>
+        </div>
+        <table className="cds--data-table">
+          <thead><tr><th>Number</th><th>Name</th><th>Options</th></tr></thead>
+          <tbody>
+            {ivrMenus.map((menu) => (
+              <tr key={menu.id}>
+                <td>{menu.number}</td>
+                <td>{menu.name}</td>
+                <td>{(menu.options || []).map((option) => `${option.digit} -> ${option.target}`).join(', ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {ivrMenus.length === 0 ? <p className="muted">No IVR menus yet.</p> : null}
       </section>
     </div>
   );
