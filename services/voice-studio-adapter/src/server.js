@@ -181,7 +181,7 @@ export function startAdapter(options = {}) {
   const port = options.config?.port ?? loadConfig().port;
   return new Promise((resolve, reject) => {
     built.server.once('error', reject);
-    built.server.listen(port, '0.0.0.0', () => {
+    built.server.listen(port, (options.config?.bindHost || loadConfig().bindHost), () => {
       resolve({
         ...built,
         port: built.server.address().port,

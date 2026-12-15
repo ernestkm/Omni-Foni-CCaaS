@@ -3,6 +3,7 @@ import { readInt, readString, readUrl } from '@omni/shared';
 export function loadConfig(env = process.env) {
   return {
     port: readInt(env, 'PORT', { fallback: 18103, min: 1, max: 65535 }),
+    bindHost: readString(env, 'BIND_HOST', { fallback: '0.0.0.0' }),
     voiceStudioUrl: readUrl(env, 'VOICESTUDIO_BASE_URL', {
       fallback: 'http://127.0.0.1:3900',
     }),

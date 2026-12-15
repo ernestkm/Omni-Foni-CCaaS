@@ -13,6 +13,7 @@ export function loadConfig(env = process.env) {
   return {
     production,
     port: readInt(env, 'PORT', { fallback: 18102, min: 1, max: 65535 }),
+    bindHost: readString(env, 'BIND_HOST', { fallback: '0.0.0.0' }),
     mediaToken,
     contextSecret,
     devTenantId: readString(env, 'DEFAULT_TENANT_ID', { fallback: undefined }),

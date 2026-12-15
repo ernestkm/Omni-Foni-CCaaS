@@ -214,7 +214,7 @@ export function createVoiceGateway({
       }
       return new Promise((resolve, reject) => {
         server.once('error', reject);
-        server.listen(port, '0.0.0.0', () => {
+        server.listen(port, config.bindHost || '0.0.0.0', () => {
           resolve({
             ...this,
             port: server.address().port,

@@ -65,6 +65,7 @@ services:
       VOICESTUDIO_BASE_URL: ${VOICESTUDIO_BASE_URL:?set VOICESTUDIO_BASE_URL}
       VOICESTUDIO_API_KEY: ${VOICESTUDIO_API_KEY:?set VOICESTUDIO_API_KEY}
       VOICESTUDIO_CACHE_DIR: /var/cache/omni
+      VOICESTUDIO_TIMEOUT_MS: ${VOICESTUDIO_TIMEOUT_MS:-30000}
       SOX_BIN: sox
     volumes:
       - tts_cache:/var/cache/omni
