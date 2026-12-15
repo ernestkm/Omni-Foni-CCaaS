@@ -226,7 +226,14 @@ docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice \
 ```
 
 Store dumps off-host. Test a restore into a scratch database before relying on
-one.
+one:
+
+```sh
+ADMIN_DATABASE_URL=postgres://... scripts/verify-backup.sh
+```
+
+The script dumps the database, restores it into a temporary database, compares
+row counts for the core tables, and always drops the temporary database.
 
 Retention:
 
