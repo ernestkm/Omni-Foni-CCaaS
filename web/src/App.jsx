@@ -7,7 +7,7 @@ import {
 } from './auth.js';
 import {
   AiConsolePage, ApprovalsPage, CallHistoryPage, InboxPage, KnowledgePage, MessagesPage,
-  PbxPage, PostCallPage, QueuesPage, SoftphonePage, WallboardPage,
+  PbxPage, PostCallPage, QueuesPage, SoftphonePage, VoicemailPage, WallboardPage,
 } from './pages.jsx';
 
 const WORKSPACES = [
@@ -17,6 +17,7 @@ const WORKSPACES = [
     pages: [
       ['inbox', 'Inbox'],
       ['messages', 'Messages'],
+      ['voicemail', 'Voicemail'],
       ['softphone', 'Softphone'],
       ['history', 'Call History'],
       ['wallboard', 'Wallboard'],
@@ -48,6 +49,7 @@ function Page({ id }) {
   switch (id) {
     case 'inbox': return <InboxPage />;
     case 'messages': return <MessagesPage />;
+    case 'voicemail': return <VoicemailPage />;
     case 'softphone': return <SoftphonePage />;
     case 'history': return <CallHistoryPage />;
     case 'wallboard': return <WallboardPage />;

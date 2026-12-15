@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContextSigner } from '@omni/shared';
@@ -41,6 +41,7 @@ async function boot(overrides = {}) {
     config: {
       contextSecret: SECRET, xmlCurlToken: XML_TOKEN, bindHost: '127.0.0.1',
       port: 0, logLevel: 'error', oidc: {}, recordingsDir: '/tmp/omni-no-recordings',
+      voicemailStorageDir: '/tmp/omni-no-voicemail', pbxSecretKey: '0'.repeat(64),
       recordCalls: false, ...overrides,
     },
     store,
@@ -357,6 +358,47 @@ test('voicemail PINs are encrypted, directory-only, and tenant-scoped', async ()
     assert.ok(xml.includes(box.json.pin));
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
+  }
+});
+
+test('voicemail messages are listed and streamed only to their tenant', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vm-api-'));
+  const mailbox = join(dir, 'default', 'pbx.omni.local', '2000');
+  await mkdir(mailbox, { recursive: true });
+  const messageId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  await writeFile(join(mailbox, `msg_${messageId}_hello.wav`), Buffer.from('RIFFdata'));
+  const { app, base } = await boot({ voicemailStorageDir: dir });
+  try {
+    const admin = context(TENANT, ['admin']);
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+    await jsonCall(base, 'POST', '/api/pbx/extensions', admin, {
+      domainId: domain.json.id, extension: '2000', displayName: 'Agent Two',
+    });
+    const box = await jsonCall(base, 'POST', '/api/pbx/voicemail-boxes', admin, {
+      domainId: domain.json.id, extension: '2000',
+    });
+    assert.equal(box.status, 201);
+
+    const agent = context(TENANT, ['agent']);
+    const listed = await jsonCall(base, 'GET', `/api/pbx/voicemail-boxes/${box.json.id}/messages`, agent);
+    assert.equal(listed.status, 200);
+    assert.equal(listed.json.messages.length, 1);
+    assert.equal(listed.json.messages[0].id, messageId);
+
+    const audio = await fetch(`${base}/api/pbx/voicemail-boxes/${box.json.id}/messages/${messageId}/audio`, {
+      headers: { 'x-omni-context': agent },
+    });
+    assert.equal(audio.status, 200);
+    assert.equal(audio.headers.get('content-type'), 'audio/wav');
+    assert.equal(await audio.text(), 'RIFFdata');
+
+    const foreign = await fetch(`${base}/api/pbx/voicemail-boxes/${box.json.id}/messages/${messageId}/audio`, {
+      headers: { 'x-omni-context': context(OTHER, ['agent']) },
+    });
+    assert.equal(foreign.status, 404);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

@@ -40,6 +40,12 @@ export function createMemoryStore() {
           domain: domains.find((domain) => domain.id === row.domainId)?.name || '',
         }));
     },
+    async getVoicemailBox({ tenantId, id }) {
+      const box = voicemailBoxes.find((row) => row.tenantId === tenantId && row.id === id);
+      if (!box) return null;
+      const domain = domains.find((row) => row.id === box.domainId);
+      return { ...box, domain: domain?.name || '' };
+    },
     async voicemailLookup({ domain, extension }) {
       const found = domains.find((row) => row.name === domain);
       if (!found) return null;
@@ -453,6 +459,18 @@ export function createPostgresStore({ pool } = {}) {
           [tenantId],
         );
         return rows;
+      });
+    },
+    async getVoicemailBox({ tenantId, id }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT v.*, d.name AS domain
+             FROM pbx_voicemail_boxes v
+             JOIN pbx_domains d ON d.id = v.domain_id
+            WHERE v.tenant_id = $1 AND v.id = $2`,
+          [tenantId, id],
+        );
+        return rows[0] || null;
       });
     },
     async voicemailLookup({ domain, extension }) {

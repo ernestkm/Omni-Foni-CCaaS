@@ -628,6 +628,93 @@ function RecordingPlayer({ callId }) {
   return <Button size="sm" kind="ghost" onClick={load}>Play</Button>;
 }
 
+export function VoicemailPage() {
+  const [boxes, setBoxes] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [audio, setAudio] = useState({});
+  const [error, setError] = useState('');
+  const audioUrls = useRef(new Map());
+
+  async function load() {
+    try {
+      const result = await api('/pbx/api/pbx/voicemail-boxes');
+      setBoxes(result.voicemailBoxes || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function open(box) {
+    setSelected(box);
+    setMessages([]);
+    setError('');
+    try {
+      const result = await api(`/pbx/api/pbx/voicemail-boxes/${box.id}/messages`);
+      setMessages(result.messages || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function play(message) {
+    try {
+      const token = getToken();
+      const res = await fetch(
+        `/pbx/api/pbx/voicemail-boxes/${selected.id}/messages/${message.id}/audio`,
+        { headers: token ? { authorization: `Bearer ${token}` } : {} },
+      );
+      if (!res.ok) throw new Error(`audio unavailable: ${res.status}`);
+      const previous = audioUrls.current.get(message.id);
+      if (previous) URL.revokeObjectURL(previous);
+      const url = URL.createObjectURL(await res.blob());
+      audioUrls.current.set(message.id, url);
+      setAudio((current) => ({ ...current, [message.id]: url }));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+  useEffect(() => () => {
+    for (const url of audioUrls.current.values()) URL.revokeObjectURL(url);
+  }, []);
+
+  return (
+    <div className="split">
+      <section className="panel">
+        <h2>Voicemail boxes</h2>
+        <ErrorNote error={error} onClose={() => setError('')} />
+        {boxes.map((box) => (
+          <button
+            type="button"
+            key={box.id}
+            className={`list-item ${selected?.id === box.id ? 'active' : ''}`}
+            onClick={() => open(box)}
+          >
+            <strong>{box.extension}</strong>
+            <span className="muted">{box.domain}</span>
+          </button>
+        ))}
+        {boxes.length === 0 ? <p className="muted">No voicemail boxes.</p> : null}
+      </section>
+      <section className="panel">
+        <h2>{selected ? `Messages for ${selected.extension}` : 'Select a mailbox'}</h2>
+        {messages.map((message) => (
+          <Tile key={message.id} className="queue">
+            <span>{new Date(message.receivedAt).toLocaleString()}</span>
+            <span className="muted">{Math.round(message.bytes / 1024)} KB</span>
+            {audio[message.id]
+              ? <audio controls src={audio[message.id]} />
+              : <Button size="sm" kind="ghost" onClick={() => play(message)}>Play</Button>}
+          </Tile>
+        ))}
+        {selected && messages.length === 0 ? <p className="muted">No messages.</p> : null}
+      </section>
+    </div>
+  );
+}
+
 export function MessagesPage() {
   const [messages, setMessages] = useState([]);
   const [selected, setSelected] = useState(null);

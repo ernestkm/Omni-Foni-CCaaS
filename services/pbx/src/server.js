@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
@@ -14,6 +16,7 @@ import {
 import { describeCdrXml, parseCdrXml } from './cdr.js';
 import { openRecording } from './recordings.js';
 import { decryptSecret, encryptSecret } from './crypto.js';
+import { listMessages, resolveMessagePath } from './voicemail-storage.js';
 
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
 const CONTEXT_RE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -206,6 +209,39 @@ export function createPbxServer({
     sendJson(res, 201, {
       id: box.id, extension: box.extension, domain: domain.name, pin,
     });
+  });
+
+  router.get('/api/pbx/voicemail-boxes/:id/messages', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const box = await store.getVoicemailBox({ tenantId: identity.tenantId, id: req.params.id });
+    if (!box) throw new ValidationError('voicemail box not found', 404);
+    const messages = await listMessages({
+      storageDir: config.voicemailStorageDir,
+      domain: box.domain,
+      extension: box.extension,
+    });
+    sendJson(res, 200, { messages });
+  });
+
+  router.get('/api/pbx/voicemail-boxes/:id/messages/:messageId/audio', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const box = await store.getVoicemailBox({ tenantId: identity.tenantId, id: req.params.id });
+    if (!box) throw new ValidationError('voicemail box not found', 404);
+    const file = await resolveMessagePath({
+      storageDir: config.voicemailStorageDir,
+      domain: box.domain,
+      extension: box.extension,
+      messageId: req.params.messageId,
+    });
+    const info = await stat(file).catch(() => null);
+    if (!info?.isFile()) throw new ValidationError('message not found', 404);
+    res.writeHead(200, {
+      'content-type': 'audio/wav',
+      'content-length': info.size,
+      'content-disposition': `inline; filename="${req.params.messageId}.wav"`,
+      'x-content-type-options': 'nosniff',
+    });
+    createReadStream(file).pipe(res);
   });
 
   router.get('/api/pbx/voicemail-boxes', async (req, res) => {

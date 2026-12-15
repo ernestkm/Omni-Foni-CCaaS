@@ -206,6 +206,7 @@ services:
       XML_CURL_TOKEN: ${XML_CURL_TOKEN:?set XML_CURL_TOKEN}
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       RECORDINGS_DIR: /opt/omni/freeswitch/recordings
+      VOICEMAIL_STORAGE_DIR: /opt/omni/freeswitch/storage/voicemail
       RECORD_CALLS: ${RECORD_CALLS:-false}
       PBX_SECRET_KEY: ${PBX_SECRET_KEY:-}
       KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-}
@@ -215,6 +216,7 @@ services:
       - "127.0.0.1:18105:18105"
     volumes:
       - /opt/omni/freeswitch/recordings:/opt/omni/freeswitch/recordings:ro
+      - /opt/omni/freeswitch/storage:/opt/omni/freeswitch/storage:ro
     depends_on:
       postgres:
         condition: service_healthy
