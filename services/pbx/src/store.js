@@ -10,6 +10,7 @@ export function createMemoryStore() {
   const ivrOptions = [];
   const cdrs = [];
   const voicemailBoxes = [];
+  const conferences = [];
   return {
     domains,
     extensions,
@@ -19,6 +20,41 @@ export function createMemoryStore() {
     ivrOptions,
     cdrs,
     voicemailBoxes,
+    conferences,
+    async createConference({ tenantId, domainId, number, name, maxMembers }) {
+      const domain = domains.find((row) => row.id === domainId && row.tenantId === tenantId);
+      if (!domain) throw new ValidationError('domain not found', 404);
+      if (conferences.some((row) => row.domainId === domainId && row.number === number)) {
+        throw new ValidationError('conference number already exists', 409);
+      }
+      const row = {
+        id: randomUUID(), tenantId, domainId, number, name, maxMembers,
+        enabled: true, createdAt: new Date().toISOString(),
+      };
+      conferences.push(row);
+      return { ...row, domain: domain.name };
+    },
+    async listConferences(tenantId) {
+      return conferences
+        .filter((row) => row.tenantId === tenantId)
+        .map((row) => ({
+          ...row,
+          domain: domains.find((domain) => domain.id === row.domainId)?.name || '',
+        }));
+    },
+    async conferenceLookup({ context }) {
+      return conferences
+        .filter((row) => row.enabled)
+        .map((row) => {
+          const domain = domains.find((entry) => entry.id === row.domainId);
+          if (!domain || (domain.context !== context && domain.name !== context)) return null;
+          return {
+            id: row.id, number: row.number, domainName: domain.name,
+            context: domain.context, name: row.name, maxMembers: row.maxMembers,
+          };
+        })
+        .filter(Boolean);
+    },
     async createVoicemailBox({ tenantId, domainId, extension, pinEncrypted }) {
       const domain = domains.find((row) => row.id === domainId && row.tenantId === tenantId);
       if (!domain) throw new ValidationError('domain not found', 404);
@@ -479,6 +515,36 @@ export function createPostgresStore({ pool } = {}) {
       );
       const row = rows[0];
       return row ? { pinEncrypted: row.pin_encrypted, enabled: row.enabled } : null;
+    },
+    async createConference({ tenantId, domainId, number, name, maxMembers }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO pbx_conferences (tenant_id, domain_id, number, name, max_members)
+           VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+          [tenantId, domainId, number, name, maxMembers],
+        );
+        return rows[0];
+      });
+    },
+    async listConferences(tenantId) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT c.*, d.name AS domain
+             FROM pbx_conferences c
+             JOIN pbx_domains d ON d.id = c.domain_id
+            WHERE c.tenant_id = $1
+            ORDER BY d.name, c.number`,
+          [tenantId],
+        );
+        return rows;
+      });
+    },
+    async conferenceLookup({ context }) {
+      const { rows } = await pool.query('SELECT * FROM pbx_conference_lookup($1)', [context]);
+      return rows.map((row) => ({
+        id: row.id, number: row.number, domainName: row.domain_name,
+        context: row.context, name: row.name, maxMembers: row.max_members,
+      }));
     },
     async directoryLookup({ domain, extension }) {
       const { rows } = await pool.query(

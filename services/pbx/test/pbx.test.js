@@ -107,6 +107,13 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
   assert.match(ivr, /play_and_get_digits/);
   assert.match(ivr, /pbx-ivr-5000-1/);
   assert.match(ivr, /transfer" data="3000 XML default/);
+
+  const conference = renderDialplan({
+    context: 'default',
+    conferences: [{ id: '88888888-8888-8888-8888-888888888888', number: '6000' }],
+  });
+  assert.match(conference, /application="conference"/);
+  assert.match(conference, /conf-88888888-8888-8888-8888-888888888888@default/);
 });
 
 test('management APIs enforce roles and tenant isolation', async () => {
@@ -399,6 +406,42 @@ test('voicemail messages are listed and streamed only to their tenant', async ()
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('conference rooms are tenant-scoped and render in the dialplan', async () => {
+  const { app, base } = await boot();
+  try {
+    const admin = context(TENANT, ['admin']);
+    const agent = context(TENANT, ['agent']);
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+    const created = await jsonCall(base, 'POST', '/api/pbx/conferences', admin, {
+      domainId: domain.json.id, number: '6000', name: 'Team room', maxMembers: 20,
+    });
+    assert.equal(created.status, 201);
+
+    const listed = await jsonCall(base, 'GET', '/api/pbx/conferences', agent);
+    assert.equal(listed.json.conferences.length, 1);
+    const foreign = await jsonCall(base, 'GET', '/api/pbx/conferences', context(OTHER, ['agent']));
+    assert.deepEqual(foreign.json.conferences, []);
+
+    const dialplan = await fetch(`${base}/xml/dialplan?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'context=default&Caller-Destination-Number=6000',
+    });
+    const xml = await dialplan.text();
+    assert.match(xml, /application="conference"/);
+    assert.match(xml, new RegExp(`conf-${created.json.id}@default`));
+
+    assert.equal((await jsonCall(base, 'POST', '/api/pbx/conferences', admin, {
+      domainId: domain.json.id, number: '6000', name: 'duplicate', maxMembers: 10,
+    })).status, 409);
+    assert.equal((await jsonCall(base, 'POST', '/api/pbx/conferences', admin, {
+      domainId: domain.json.id, number: '6001', name: 'bad', maxMembers: 1,
+    })).status, 400);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
   }
 });
 

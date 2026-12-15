@@ -10,6 +10,7 @@
     <load module="mod_sofia"/>
     <load module="mod_loopback"/>
     <load module="mod_dptools"/>
+    <load module="mod_conference"/>
     <load module="mod_commands"/>
     <load module="mod_lua"/>
     <load module="mod_audio_stream"/>

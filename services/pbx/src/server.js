@@ -306,6 +306,30 @@ export function createPbxServer({
     sendJson(res, 200, { ivrMenus: await store.listIvrMenus(identity.tenantId) });
   });
 
+  router.post('/api/pbx/conferences', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const body = await readJson(req);
+    const domainId = requireUuid(body.domainId, 'domainId');
+    const number = requireString(body.number, 'number', { max: 10 });
+    if (!/^[0-9]{2,10}$/.test(number)) throw new ValidationError('number must be 2-10 digits');
+    const name = requireString(body.name, 'name', { max: 100 });
+    const maxMembers = body.maxMembers ?? 50;
+    if (!Number.isInteger(maxMembers) || maxMembers < 2 || maxMembers > 500) {
+      throw new ValidationError('maxMembers must be 2-500');
+    }
+    const domain = await store.getDomain({ tenantId: identity.tenantId, id: domainId });
+    if (!domain) throw new ValidationError('domain not found', 404);
+    const conference = await store.createConference({
+      tenantId: identity.tenantId, domainId, number, name, maxMembers,
+    });
+    sendJson(res, 201, conference);
+  });
+
+  router.get('/api/pbx/conferences', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    sendJson(res, 200, { conferences: await store.listConferences(identity.tenantId) });
+  });
+
   router.get('/api/pbx/cdrs', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const rows = await store.listCdrs(identity.tenantId);
@@ -421,11 +445,14 @@ export function createPbxServer({
       .filter((group) => group.number === destination);
     const ivrs = (await store.ivrLookup({ context }))
       .filter((menu) => menu.number === destination);
-    if (matches.length === 0 && ringGroups.length === 0 && ivrs.length === 0) {
+    const conferences = (await store.conferenceLookup({ context }))
+      .filter((conference) => conference.number === destination);
+    if (matches.length === 0 && ringGroups.length === 0 && ivrs.length === 0
+      && conferences.length === 0) {
       return emptyDocument('dialplan');
     }
     return renderDialplan({
-      context, extensions: matches, ringGroups, ivrs,
+      context, extensions: matches, ringGroups, ivrs, conferences,
       recordingsDir: config.recordingsDir, recordCalls: config.recordCalls,
     });
   }

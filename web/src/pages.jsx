@@ -1155,6 +1155,10 @@ export function PbxPage() {
   const [voicemailBoxes, setVoicemailBoxes] = useState([]);
   const [vmExtension, setVmExtension] = useState('');
   const [vmCreated, setVmCreated] = useState(null);
+  const [conferences, setConferences] = useState([]);
+  const [confNumber, setConfNumber] = useState('');
+  const [confName, setConfName] = useState('');
+  const [confMax, setConfMax] = useState('50');
   const [domainName, setDomainName] = useState('pbx.omni.local');
   const [domainContext, setDomainContext] = useState('default');
   const [domainId, setDomainId] = useState('');
@@ -1170,18 +1174,20 @@ export function PbxPage() {
   async function load() {
     setError('');
     try {
-      const [domainResult, extensionResult, ringResult, ivrResult, vmResult] = await Promise.all([
+      const [domainResult, extensionResult, ringResult, ivrResult, vmResult, confResult] = await Promise.all([
         api('/pbx/api/pbx/domains'),
         api('/pbx/api/pbx/extensions'),
         api('/pbx/api/pbx/ring-groups'),
         api('/pbx/api/pbx/ivr-menus'),
         api('/pbx/api/pbx/voicemail-boxes'),
+        api('/pbx/api/pbx/conferences'),
       ]);
       setDomains(domainResult.domains || []);
       setExtensions(extensionResult.extensions || []);
       setRingGroups(ringResult.ringGroups || []);
       setIvrMenus(ivrResult.ivrMenus || []);
       setVoicemailBoxes(vmResult.voicemailBoxes || []);
+      setConferences(confResult.conferences || []);
       if (!domainId && domainResult.domains?.[0]) setDomainId(domainResult.domains[0].id);
     } catch (err) {
       setError(err.message);
@@ -1259,6 +1265,25 @@ export function PbxPage() {
       setIvrName('');
       setIvrGreeting('');
       setIvrOptions([{ digit: '1', target: '' }]);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function createConference() {
+    try {
+      await api('/pbx/api/pbx/conferences', {
+        method: 'POST',
+        body: {
+          domainId,
+          number: confNumber,
+          name: confName,
+          maxMembers: Number(confMax) || 50,
+        },
+      });
+      setConfNumber('');
+      setConfName('');
       await load();
     } catch (err) {
       setError(err.message);
@@ -1526,6 +1551,52 @@ export function PbxPage() {
           </tbody>
         </table>
         {ivrMenus.length === 0 ? <p className="muted">No IVR menus yet.</p> : null}
+      </section>
+
+      <section className="panel">
+        <h2>Conference rooms</h2>
+        <div className="row">
+          {domainSelect}
+          <TextInput
+            id="conf-number"
+            labelText="Number"
+            value={confNumber}
+            onChange={(event) => setConfNumber(event.target.value)}
+          />
+          <TextInput
+            id="conf-name"
+            labelText="Name"
+            value={confName}
+            onChange={(event) => setConfName(event.target.value)}
+          />
+          <TextInput
+            id="conf-max"
+            labelText="Max members"
+            value={confMax}
+            onChange={(event) => setConfMax(event.target.value)}
+          />
+          <Button
+            size="sm"
+            onClick={createConference}
+            disabled={!domainId || !confNumber.trim() || !confName.trim()}
+          >
+            Create conference
+          </Button>
+        </div>
+        <table className="cds--data-table">
+          <thead><tr><th>Number</th><th>Name</th><th>Domain</th><th>Max</th></tr></thead>
+          <tbody>
+            {conferences.map((conference) => (
+              <tr key={conference.id}>
+                <td>{conference.number}</td>
+                <td>{conference.name}</td>
+                <td>{conference.domain}</td>
+                <td>{conference.max_members}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {conferences.length === 0 ? <p className="muted">No conference rooms yet.</p> : null}
       </section>
 
       <section className="panel">

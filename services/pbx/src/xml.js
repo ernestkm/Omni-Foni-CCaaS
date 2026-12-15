@@ -50,7 +50,7 @@ ${indent}<action application="record_session" data="${target}"/>
 }
 
 export function renderDialplan({
-  context = 'default', extensions = [], ringGroups = [], ivrs = [],
+  context = 'default', extensions = [], ringGroups = [], ivrs = [], conferences = [],
   recordingsDir, recordCalls = false,
 }) {
   const extensionEntries = extensions.map((extension) => `    <extension name="pbx-${escapeXml(extension.extension)}">
@@ -93,7 +93,15 @@ ${recordingActions(recordingsDir, recordCalls)}        <action application="play
     </extension>
 ${optionEntries}`;
   }).join('\n');
-  const entries = [extensionEntries, ringEntries, ivrEntries].filter(Boolean).join('\n');
+  const conferenceEntries = conferences.map((conference) => `    <extension name="pbx-conf-${escapeXml(conference.number)}">
+      <condition field="destination_number" expression="^${escapeXml(conference.number)}$">
+        <action application="answer"/>
+        <action application="conference" data="conf-${escapeXml(conference.id)}@default"/>
+      </condition>
+    </extension>`).join('\n');
+  const entries = [
+    extensionEntries, ringEntries, ivrEntries, conferenceEntries,
+  ].filter(Boolean).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <document type="freeswitch/xml">
   <section name="dialplan">
