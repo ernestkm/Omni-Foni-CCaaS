@@ -241,6 +241,25 @@ export function createContactCenterServer({
     });
     sendJson(res, 200, callback);
   });
+  router.get('/api/reports/summary', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const counts = await store.reportCounts(identity.tenantId);
+    const state = routing.snapshot();
+    const agentsByStatus = {};
+    for (const agent of state.agents) {
+      agentsByStatus[agent.status] = (agentsByStatus[agent.status] || 0) + 1;
+    }
+    sendJson(res, 200, {
+      ...counts,
+      queues: state.queues.length,
+      waitingByQueue: state.queues.map((queue) => ({
+        id: queue.id, name: queue.name, waiting: queue.waiting,
+      })),
+      reservations: state.reservations.length,
+      callbacks: state.callbacks.length,
+      agentsByStatus,
+    });
+  });
   router.get('/api/queues', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const queues = routing.snapshot().queues

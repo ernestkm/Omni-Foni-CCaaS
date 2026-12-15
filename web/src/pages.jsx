@@ -1288,6 +1288,95 @@ export function CallHistoryPage() {
   );
 }
 
+export function ReportsPage() {
+  const [summary, setSummary] = useState(null);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    try {
+      setSummary(await api('/platform/api/reports/summary'));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  if (!summary) {
+    return (
+      <div>
+        <ErrorNote error={error} onClose={() => setError('')} />
+        <Loading small description="Loading reports" withOverlay={false} />
+      </div>
+    );
+  }
+
+  const waiting = (summary.waitingByQueue || [])
+    .reduce((total, queue) => total + queue.waiting, 0);
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+      </div>
+      <ErrorNote error={error} onClose={() => setError('')} />
+      <div className="stats">
+        <Tile><span className="stat">{summary.queues}</span><span>Queues</span></Tile>
+        <Tile><span className="stat">{waiting}</span><span>Waiting</span></Tile>
+        <Tile><span className="stat">{summary.reservations}</span><span>Reservations</span></Tile>
+        <Tile><span className="stat">{summary.callbacks}</span><span>Callbacks</span></Tile>
+      </div>
+      <div className="split">
+        <section className="panel">
+          <h2>Waiting by queue</h2>
+          <table className="cds--data-table">
+            <thead><tr><th>Queue</th><th>Waiting</th></tr></thead>
+            <tbody>
+              {(summary.waitingByQueue || []).map((queue) => (
+                <tr key={queue.id}><td>{queue.name}</td><td>{queue.waiting}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <section className="panel">
+          <h2>Agents by status</h2>
+          <table className="cds--data-table">
+            <thead><tr><th>Status</th><th>Agents</th></tr></thead>
+            <tbody>
+              {Object.entries(summary.agentsByStatus || {}).map(([status, count]) => (
+                <tr key={status}><td>{status}</td><td>{count}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <section className="panel">
+          <h2>Messages by channel</h2>
+          <table className="cds--data-table">
+            <thead><tr><th>Channel</th><th>Messages</th></tr></thead>
+            <tbody>
+              {Object.entries(summary.messagesByChannel || {}).map(([channel, count]) => (
+                <tr key={channel}><td>{channel}</td><td>{count}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+        <section className="panel">
+          <h2>Callbacks by status</h2>
+          <table className="cds--data-table">
+            <thead><tr><th>Status</th><th>Callbacks</th></tr></thead>
+            <tbody>
+              {Object.entries(summary.callbacksByStatus || {}).map(([status, count]) => (
+                <tr key={status}><td>{status}</td><td>{count}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 export function AuditPage() {
   const [aiEntries, setAiEntries] = useState([]);
   const [ccEntries, setCcEntries] = useState([]);

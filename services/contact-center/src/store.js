@@ -45,6 +45,19 @@ export function createMemoryStore() {
         callbacks: [...callbacks.values()].filter((row) => row.status === 'scheduled'),
       };
     },
+    async reportCounts(tenantId) {
+      const tally = (rows, key) => rows
+        .filter((row) => row.tenantId === tenantId)
+        .reduce((acc, row) => {
+          const value = String(row[key] ?? 'unknown');
+          acc[value] = (acc[value] || 0) + 1;
+          return acc;
+        }, {});
+      return {
+        messagesByChannel: tally([...messages.values()], 'channel'),
+        callbacksByStatus: tally([...callbacks.values()], 'status'),
+      };
+    },
     async saveQueue(queue) {
       queues.set(queue.id, queue);
       return queue;
@@ -168,6 +181,22 @@ export function createPostgresStore({ pool }) {
     async loadRoutingSnapshot() {
       const { rows } = await pool.query('SELECT cc_routing_snapshot() AS snapshot');
       return rows[0]?.snapshot || { waiting: [], reservations: [], callbacks: [] };
+    },
+    async reportCounts(tenantId) {
+      return withTenant(pool, tenantId, async (client) => {
+        const messages = await client.query(
+          'SELECT channel, count(*)::int AS count FROM cc_messages WHERE tenant_id = $1 GROUP BY channel',
+          [tenantId],
+        );
+        const callbacks = await client.query(
+          'SELECT status, count(*)::int AS count FROM cc_callbacks WHERE tenant_id = $1 GROUP BY status',
+          [tenantId],
+        );
+        return {
+          messagesByChannel: Object.fromEntries(messages.rows.map((row) => [row.channel, row.count])),
+          callbacksByStatus: Object.fromEntries(callbacks.rows.map((row) => [row.status, row.count])),
+        };
+      });
     },
     async saveQueue(queue) {
       return withTenant(pool, queue.tenantId, async (client) => {
