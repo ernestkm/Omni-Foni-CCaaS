@@ -12,6 +12,7 @@ target=${OMNI_FS_HOME:-/opt/omni/freeswitch}
 : "${OMNI_SIP_PORT:?set OMNI_SIP_PORT}"
 : "${OMNI_SIP_TLS_PORT:?set OMNI_SIP_TLS_PORT}"
 : "${OMNI_WSS_PORT:?set OMNI_WSS_PORT}"
+: "${XML_CURL_TOKEN:?set XML_CURL_TOKEN}"
 
 esc() { printf '%s' "$1" | sed 's/[&|\\]/\\&/g'; }
 
@@ -27,7 +28,8 @@ find "$target/conf.new" -type f -print0 | xargs -0 sed -i \
   -e "s|__SIP_DOMAIN__|$(esc "$OMNI_SIP_DOMAIN")|g" \
   -e "s|__SIP_PORT__|$(esc "$OMNI_SIP_PORT")|g" \
   -e "s|__SIP_TLS_PORT__|$(esc "$OMNI_SIP_TLS_PORT")|g" \
-  -e "s|__WSS_PORT__|$(esc "$OMNI_WSS_PORT")|g"
+  -e "s|__WSS_PORT__|$(esc "$OMNI_WSS_PORT")|g" \
+  -e "s|__XML_CURL_TOKEN__|$(esc "$XML_CURL_TOKEN")|g"
 
 if grep -RInE '__[A-Z_]+__' "$target/conf.new" >/tmp/omni-fs-unrendered.txt 2>/dev/null; then
   echo 'unrendered placeholders remain in the FreeSWITCH config' >&2

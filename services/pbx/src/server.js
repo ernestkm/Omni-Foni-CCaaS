@@ -1,0 +1,236 @@
+import http from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import {
+  ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
+  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, requireString,
+  requireUuid, sendError, sendJson,
+} from '@omni/shared';
+import { loadConfig } from './config.js';
+import { createMemoryStore, createPostgresStore } from './store.js';
+import {
+  a1Hash, emptyDocument, renderDialplan, renderDirectory,
+} from './xml.js';
+
+const DOMAIN_RE = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
+const CONTEXT_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+const EXTENSION_RE = /^[0-9*#]{1,20}$/;
+
+function readForm(req, limit = 200_000) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new ValidationError('body too large', 413));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(new URLSearchParams(Buffer.concat(chunks).toString('utf8'))));
+    req.on('error', reject);
+  });
+}
+
+function tokenMatches(given, expected) {
+  if (typeof given !== 'string' || typeof expected !== 'string') return false;
+  const left = Buffer.from(given);
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+export function publicExtension(row, domainName) {
+  return {
+    id: row.id,
+    extension: row.extension,
+    displayName: row.displayName,
+    domain: domainName,
+    enabled: row.enabled,
+  };
+}
+
+export function createPbxServer({
+  config = loadConfig(),
+  logger = createLogger({ service: 'pbx', level: config.logLevel }),
+  store,
+  metrics = createMetrics(),
+  resolver,
+} = {}) {
+  if (!store) throw new Error('store is required');
+  const signer = createContextSigner(config.contextSecret);
+  const verifier = config.oidc?.issuer && config.oidc?.jwksUrl
+    ? createOidcVerifier(config.oidc) : null;
+  const resolve = resolver || createTenantResolver({ signer, verifier });
+  const router = createRouter();
+
+  function requireXmlToken(req, url) {
+    const header = req.headers['x-omni-xml-token'];
+    const given = url.searchParams.get('token') || (Array.isArray(header) ? header[0] : header);
+    if (!tokenMatches(given, config.xmlCurlToken)) {
+      throw new ValidationError('invalid xml provider token', 403);
+    }
+  }
+
+  function sendXml(res, xml) {
+    res.writeHead(200, {
+      'content-type': 'text/xml; charset=utf-8',
+      'x-content-type-options': 'nosniff',
+    });
+    res.end(xml);
+  }
+
+  router.get('/healthz', async (req, res) => {
+    sendJson(res, 200, { ok: true, service: 'pbx' });
+  });
+  router.get('/metrics', async (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' });
+    res.end(metrics.render());
+  });
+
+  router.post('/api/pbx/domains', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const body = await readJson(req);
+    const name = requireString(body.name, 'name', { max: 253 }).toLowerCase();
+    if (!DOMAIN_RE.test(name)) throw new ValidationError('name must be a valid SIP domain');
+    const context = body.context
+      ? requireString(body.context, 'context', { max: 64 }) : 'default';
+    if (!CONTEXT_RE.test(context)) throw new ValidationError('context has an invalid format');
+    const domain = await store.createDomain({
+      tenantId: identity.tenantId, name, context,
+    });
+    sendJson(res, 201, domain);
+  });
+
+  router.get('/api/pbx/domains', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    sendJson(res, 200, { domains: await store.listDomains(identity.tenantId) });
+  });
+
+  router.post('/api/pbx/extensions', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const body = await readJson(req);
+    const domainId = requireUuid(body.domainId, 'domainId');
+    const extension = requireString(body.extension, 'extension', { max: 20 });
+    if (!EXTENSION_RE.test(extension)) throw new ValidationError('extension must be digits, * or #');
+    const displayName = requireString(body.displayName, 'displayName', { max: 100 });
+    const domain = await store.getDomain({ tenantId: identity.tenantId, id: domainId });
+    if (!domain) throw new ValidationError('domain not found', 404);
+    const password = randomBytes(12).toString('base64url');
+    const row = await store.createExtension({
+      tenantId: identity.tenantId,
+      domainId,
+      extension,
+      displayName,
+      a1Hash: a1Hash(extension, domain.name, password),
+    });
+    metrics.inc('pbx_extensions_total');
+    sendJson(res, 201, { ...publicExtension(row, domain.name), password });
+  });
+
+  router.get('/api/pbx/extensions', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const [rows, domains] = await Promise.all([
+      store.listExtensions(identity.tenantId),
+      store.listDomains(identity.tenantId),
+    ]);
+    const names = new Map(domains.map((domain) => [domain.id, domain.name]));
+    sendJson(res, 200, {
+      extensions: rows.map((row) => publicExtension(row, names.get(row.domainId) || '')),
+    });
+  });
+
+  async function xmlRequest(req, url) {
+    requireXmlToken(req, url);
+    if (req.method === 'POST') return readForm(req);
+    return url.searchParams;
+  }
+
+  router.get('/xml/directory', async (req, res, { query }) => {
+    const params = await xmlRequest(req, new URL(req.url, 'http://internal'));
+    const domain = params.get('domain');
+    const user = params.get('user') || params.get('user_name');
+    if (!domain || !user) return sendXml(res, emptyDocument('directory'));
+    const found = await store.directoryLookup({ domain, extension: user });
+    if (!found) return sendXml(res, emptyDocument('directory'));
+    return sendXml(res, renderDirectory({
+      domain: found.domain.name,
+      context: found.domain.context,
+      users: [found.user],
+    }));
+  });
+
+  router.post('/xml/directory', async (req, res) => {
+    const params = await xmlRequest(req, new URL(req.url, 'http://internal'));
+    const domain = params.get('domain');
+    const user = params.get('user') || params.get('user_name');
+    if (!domain || !user) return sendXml(res, emptyDocument('directory'));
+    const found = await store.directoryLookup({ domain, extension: user });
+    if (!found) return sendXml(res, emptyDocument('directory'));
+    return sendXml(res, renderDirectory({
+      domain: found.domain.name,
+      context: found.domain.context,
+      users: [found.user],
+    }));
+  });
+
+  async function dialplan(req) {
+    const params = await xmlRequest(req, new URL(req.url, 'http://internal'));
+    const context = params.get('context') || 'default';
+    const destination = params.get('Caller-Destination-Number') || params.get('destination_number') || '';
+    logger('debug', 'pbx.xml_dialplan', {
+      context, destination, keys: [...params.keys()].slice(0, 50),
+    });
+    const all = await store.dialplanLookup({ context });
+    const matches = all.filter((row) => row.extension === destination);
+    if (matches.length === 0) return emptyDocument('dialplan');
+    return renderDialplan({ context, extensions: matches });
+  }
+
+  router.get('/xml/dialplan', async (req, res) => sendXml(res, await dialplan(req)));
+  router.post('/xml/dialplan', async (req, res) => sendXml(res, await dialplan(req)));
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const handled = await router.dispatch(req, res);
+      if (!handled) sendJson(res, 404, { error: 'not found' });
+    } catch (err) {
+      if (!(Number.isInteger(err?.status) && err.status < 500)) {
+        logger('error', 'request.failed', { method: req.method, path: req.url, error: err });
+      }
+      sendError(res, err);
+    }
+  });
+
+  return {
+    server, router, store, metrics,
+    start(port = config.port) {
+      return new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, config.bindHost || '0.0.0.0', () => resolve({
+          server, port: server.address().port,
+          close: () => new Promise((done) => server.close(done)),
+        }));
+      });
+    },
+  };
+}
+
+export async function startPbx(options = {}) {
+  const config = options.config || loadConfig();
+  const logger = options.logger || createLogger({ service: 'pbx', level: config.logLevel });
+  const pool = config.databaseUrl ? createPool({ connectionString: config.databaseUrl }) : null;
+  const store = options.store || (pool ? createPostgresStore({ pool }) : createMemoryStore());
+  const app = createPbxServer({ config, logger, store });
+  const running = await app.start();
+  logger('info', 'pbx.started', { port: running.port, postgres: Boolean(pool) });
+  return { ...running, app, pool, close: async () => { await running.close(); await pool?.end(); } };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const running = await startPbx();
+  const stop = async () => { await running.close(); process.exit(0); };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+}

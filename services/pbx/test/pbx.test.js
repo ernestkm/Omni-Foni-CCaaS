@@ -1,0 +1,145 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { createContextSigner } from '@omni/shared';
+import { a1Hash, renderDialplan, renderDirectory } from '../src/xml.js';
+import { createMemoryStore } from '../src/store.js';
+import { createPbxServer } from '../src/server.js';
+
+const TENANT = '11111111-1111-1111-1111-111111111111';
+const OTHER = '22222222-2222-2222-2222-222222222222';
+const SECRET = 'p'.repeat(40);
+const XML_TOKEN = 'x'.repeat(24);
+const signer = createContextSigner(SECRET);
+
+async function boot() {
+  const store = createMemoryStore();
+  const app = createPbxServer({
+    config: {
+      contextSecret: SECRET, xmlCurlToken: XML_TOKEN, bindHost: '127.0.0.1',
+      port: 0, logLevel: 'error', oidc: {},
+    },
+    store,
+    logger: () => {},
+  });
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve));
+  return { app, store, base: `http://127.0.0.1:${app.server.address().port}` };
+}
+
+const context = (tenantId, roles) => signer.issue({ tenantId, subject: 'admin@example.test', roles });
+
+async function jsonCall(base, method, path, token, body) {
+  const res = await fetch(base + path, {
+    method,
+    headers: {
+      ...(token ? { 'x-omni-context': token } : {}),
+      ...(body ? { 'content-type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: res.status, json: await res.json() };
+}
+
+test('A1 hashes are stable and XML output escapes untrusted values', () => {
+  const hash = a1Hash('1000', 'pbx.omni.local', 'secret');
+  assert.match(hash, /^[0-9a-f]{32}$/);
+  assert.equal(hash, createHash('md5').update('1000:pbx.omni.local:secret').digest('hex'));
+
+  const directory = renderDirectory({
+    domain: 'pbx.omni.local',
+    users: [{ extension: '1000', displayName: '<Agent & Co>', a1Hash: hash }],
+  });
+  assert.match(directory, /a1-hash/);
+  assert.match(directory, /&lt;Agent &amp; Co&gt;/);
+  assert.equal(directory.includes('<Agent & Co>'), false);
+  assert.equal(directory.includes('secret'), false);
+
+  const dialplan = renderDialplan({
+    context: 'default',
+    extensions: [{ extension: '1000', domainName: 'pbx.omni.local' }],
+  });
+  assert.match(dialplan, /bridge/);
+  assert.match(dialplan, /user\/1000@pbx\.omni\.local/);
+});
+
+test('management APIs enforce roles and tenant isolation', async () => {
+  const { app, base } = await boot();
+  try {
+    assert.equal((await jsonCall(base, 'GET', '/api/pbx/domains', null)).status, 401);
+    const agent = context(TENANT, ['agent']);
+    const admin = context(TENANT, ['admin']);
+    assert.equal((await jsonCall(base, 'POST', '/api/pbx/domains', agent, {
+      name: 'pbx.omni.local',
+    })).status, 403);
+
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, {
+      name: 'pbx.omni.local',
+    });
+    assert.equal(domain.status, 201);
+
+    const extension = await jsonCall(base, 'POST', '/api/pbx/extensions', admin, {
+      domainId: domain.json.id, extension: '1000', displayName: 'Agent One',
+    });
+    assert.equal(extension.status, 201);
+    assert.equal(typeof extension.json.password, 'string');
+    assert.equal(Object.hasOwn(extension.json, 'a1Hash'), false);
+
+    const listed = await jsonCall(base, 'GET', '/api/pbx/extensions', agent);
+    assert.equal(listed.status, 200);
+    assert.equal(listed.json.extensions.length, 1);
+    assert.equal(Object.hasOwn(listed.json.extensions[0], 'a1Hash'), false);
+    assert.equal(Object.hasOwn(listed.json.extensions[0], 'password'), false);
+
+    const foreign = await jsonCall(base, 'GET', '/api/pbx/domains', context(OTHER, ['agent']));
+    assert.deepEqual(foreign.json.domains, []);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+  }
+});
+
+test('XML directory and dialplan require the provider token', async () => {
+  const { app, base } = await boot();
+  try {
+    const admin = context(TENANT, ['admin']);
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+    await jsonCall(base, 'POST', '/api/pbx/extensions', admin, {
+      domainId: domain.json.id, extension: '1000', displayName: 'Agent One',
+    });
+
+    const unauth = await fetch(`${base}/xml/directory`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'domain=pbx.omni.local&user=1000',
+    });
+    assert.equal(unauth.status, 403);
+
+    const directory = await fetch(`${base}/xml/directory?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'domain=pbx.omni.local&user=1000',
+    });
+    assert.equal(directory.status, 200);
+    const directoryXml = await directory.text();
+    assert.match(directoryXml, /a1-hash/);
+    assert.match(directoryXml, /Agent One/);
+
+    const dialplan = await fetch(`${base}/xml/dialplan?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'context=default&Caller-Destination-Number=1000',
+    });
+    assert.equal(dialplan.status, 200);
+    const dialplanXml = await dialplan.text();
+    assert.match(dialplanXml, /user\/1000@pbx\.omni\.local/);
+
+    const missing = await fetch(`${base}/xml/dialplan?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'context=default&Caller-Destination-Number=9999',
+    });
+    assert.equal(missing.status, 200);
+    assert.match(await missing.text(), /<section name="dialplan"\/>/);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+  }
+});

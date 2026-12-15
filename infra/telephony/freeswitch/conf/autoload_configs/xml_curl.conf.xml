@@ -1,0 +1,12 @@
+<configuration name="xml_curl.conf" description="cURL XML Gateway">
+  <bindings>
+    <binding name="directory">
+      <param name="gateway-url" value="http://127.0.0.1:18105/xml/directory?token=$${xml_curl_token}" bindings="directory"/>
+      <param name="timeout" value="2"/>
+    </binding>
+    <binding name="dialplan">
+      <param name="gateway-url" value="http://127.0.0.1:18105/xml/dialplan?token=$${xml_curl_token}" bindings="dialplan"/>
+      <param name="timeout" value="2"/>
+    </binding>
+  </bindings>
+</configuration>

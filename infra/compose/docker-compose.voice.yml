@@ -192,6 +192,33 @@ services:
       - host_access_net
     mem_limit: 1g
 
+  pbx:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.platform
+    command: ["node", "services/pbx/src/server.js"]
+    environment:
+      NODE_ENV: production
+      PORT: "18105"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CONTEXT_SECRET: ${CONTEXT_SECRET:?set CONTEXT_SECRET}
+      XML_CURL_TOKEN: ${XML_CURL_TOKEN:?set XML_CURL_TOKEN}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-}
+      KEYCLOAK_JWKS_URL: ${KEYCLOAK_JWKS_URL:-}
+      KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-ccaas-spa}
+    ports:
+      - "127.0.0.1:18105:18105"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app_net
+      - data_net
+      - host_access_net
+    mem_limit: 512m
+
   connectors:
     <<: *app
     build:

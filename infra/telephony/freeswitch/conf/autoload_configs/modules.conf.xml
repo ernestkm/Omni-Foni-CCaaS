@@ -6,6 +6,7 @@
     <load module="mod_db"/>
     <load module="mod_hash"/>
     <load module="mod_dialplan_xml"/>
+    <load module="mod_xml_curl"/>
     <load module="mod_sofia"/>
     <load module="mod_loopback"/>
     <load module="mod_dptools"/>

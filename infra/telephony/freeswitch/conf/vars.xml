@@ -3,6 +3,7 @@
   <X-PRE-PROCESS cmd="set" data="domain=__SIP_DOMAIN__"/>
   <X-PRE-PROCESS cmd="set" data="default_password=__EXTENSION_PASSWORD__"/>
   <X-PRE-PROCESS cmd="set" data="esl_password=__ESL_PASSWORD__"/>
+  <X-PRE-PROCESS cmd="set" data="xml_curl_token=__XML_CURL_TOKEN__"/>
   <X-PRE-PROCESS cmd="set" data="internal_sip_port=__SIP_PORT__"/>
   <X-PRE-PROCESS cmd="set" data="internal_tls_port=__SIP_TLS_PORT__"/>
   <X-PRE-PROCESS cmd="set" data="internal_wss_port=__WSS_PORT__"/>
