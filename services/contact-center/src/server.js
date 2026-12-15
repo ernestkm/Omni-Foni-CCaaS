@@ -2,7 +2,8 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
   ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
-  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, sendError, sendJson,
+  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, requireEnum,
+  requireString, sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createRoutingEngine } from './routing.js';
@@ -116,6 +117,24 @@ export function createContactCenterServer({
     const callbacks = routing.snapshot().callbacks
       .filter((callback) => callback.tenantId === identity.tenantId);
     sendJson(res, 200, { callbacks });
+  });
+  router.post('/api/agents/presence', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const body = await readJson(req);
+    const extension = requireString(body.extension, 'extension', { max: 20 });
+    if (!/^[0-9*#]{1,20}$/.test(extension)) {
+      throw new ValidationError('extension must be digits, * or #');
+    }
+    const status = requireEnum(body.status, 'status', ['available', 'busy', 'away', 'offline']);
+    const agent = routing.snapshot().agents.find((row) => (
+      row.tenantId === identity.tenantId && row.sipExtension === extension
+    ));
+    if (!agent) throw new ValidationError('agent not found for extension', 404);
+    const updated = routing.setAgentStatus(agent.id, status, { tenantId: identity.tenantId });
+    await store.saveAgent?.(updated);
+    sendJson(res, 200, {
+      id: updated.id, status: updated.status, sipExtension: updated.sipExtension,
+    });
   });
   router.get('/api/messages', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);

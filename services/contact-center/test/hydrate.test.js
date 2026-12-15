@@ -17,7 +17,7 @@ test('queue and agent configuration survives a routing engine restart', async ()
   });
   const agent = first.upsertAgent({
     id: AGENT, tenantId: TENANT, name: 'Agent A', skills: ['voice', 'billing'],
-    channels: ['voice'], capacity: 2, status: 'available',
+    channels: ['voice'], capacity: 2, status: 'available', sipExtension: '211852',
   });
   await store.saveQueue(queue);
   await store.saveAgent(agent);
@@ -34,6 +34,7 @@ test('queue and agent configuration survives a routing engine restart', async ()
   assert.deepEqual(state.queues[0].requiredSkills, ['voice']);
   assert.equal(state.agents[0].capacity, 2);
   assert.equal(state.agents[0].status, 'available');
+  assert.equal(state.agents[0].sipExtension, '211852');
 });
 
 test('waiting items and reservations are restored after a restart', async () => {

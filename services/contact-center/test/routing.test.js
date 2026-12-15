@@ -78,6 +78,17 @@ test('an unmatchable item does not block a later routable item', () => {
   assert.equal(result.item.id, routable.id);
 });
 
+test('agents carry a validated SIP extension', () => {
+  const engine = createRoutingEngine();
+  const agent = engine.upsertAgent({
+    id: AGENT_A, tenantId: TENANT, sipExtension: '211852',
+  });
+  assert.equal(agent.sipExtension, '211852');
+  assert.throws(() => engine.upsertAgent({
+    id: AGENT_B, tenantId: TENANT, sipExtension: 'not an extension',
+  }), /sipExtension/);
+});
+
 test('round robin alternates agents with spare capacity', () => {
   let clock = 0;
   const engine = createRoutingEngine({ now: () => clock });

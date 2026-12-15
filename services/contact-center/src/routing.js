@@ -100,11 +100,15 @@ export function createRoutingEngine({
     },
     upsertAgent({
       id, tenantId, name = '', skills = [], channels = ['chat', 'voice'],
-      capacity = 1, status = 'offline',
+      capacity = 1, status = 'offline', sipExtension,
     }) {
       requireUuid(id, 'agent id');
       requireUuid(tenantId, 'tenantId');
       requireEnum(status, 'status', AGENT_STATUS);
+      if (sipExtension !== undefined && sipExtension !== null && sipExtension !== ''
+        && !/^[0-9*#]{1,20}$/.test(String(sipExtension))) {
+        throw new ValidationError('sipExtension must be digits, * or #');
+      }
       const existing = agents.get(id);
       const agent = {
         id,
@@ -116,6 +120,8 @@ export function createRoutingEngine({
         status,
         load: existing?.load || 0,
         lastAssignedAt: existing?.lastAssignedAt || 0,
+        sipExtension: sipExtension
+          ? String(sipExtension) : (existing?.sipExtension || null),
       };
       agents.set(id, agent);
       return agent;

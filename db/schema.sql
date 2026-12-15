@@ -546,8 +546,12 @@ CREATE TABLE IF NOT EXISTS cc_agents (
   status text NOT NULL DEFAULT 'offline',
   load integer NOT NULL DEFAULT 0,
   last_assigned_at bigint NOT NULL DEFAULT 0,
+  sip_extension text,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX IF NOT EXISTS cc_agents_tenant_sip_idx
+  ON cc_agents (tenant_id, sip_extension)
+  WHERE sip_extension IS NOT NULL;
 ALTER TABLE cc_agents ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON cc_agents;
 CREATE POLICY tenant_isolation ON cc_agents

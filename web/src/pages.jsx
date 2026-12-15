@@ -994,6 +994,9 @@ export function SoftphonePage() {
       uaRef.current = ua;
       registererRef.current = registerer;
       setStatus('registered');
+      api('/platform/api/agents/presence', {
+        method: 'POST', body: { extension, status: 'available' },
+      }).catch(() => {});
     } catch (err) {
       setError(err.message);
     }
@@ -1007,6 +1010,11 @@ export function SoftphonePage() {
     setStatus('unregistered');
     setCallState('idle');
     setIncoming(null);
+    if (extension) {
+      api('/platform/api/agents/presence', {
+        method: 'POST', body: { extension, status: 'away' },
+      }).catch(() => {});
+    }
   }
 
   async function placeCall() {

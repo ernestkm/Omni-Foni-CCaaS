@@ -29,6 +29,7 @@ export function hydrateRouting({ routing, snapshot } = {}) {
       channels: row.channels || [],
       capacity: row.capacity || 1,
       status: row.status || 'offline',
+      sipExtension: pick(row, 'sip_extension', 'sipExtension'),
     });
     agent.load = Number(row.load) || 0;
     agent.lastAssignedAt = Number(pick(row, 'last_assigned_at', 'lastAssignedAt')) || 0;

@@ -161,8 +161,9 @@ export function createPostgresStore({ pool }) {
       return withTenant(pool, agent.tenantId, async (client) => {
         const { rows } = await client.query(
           `INSERT INTO cc_agents
-             (id, tenant_id, name, skills, channels, capacity, status, load, last_assigned_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+             (id, tenant_id, name, skills, channels, capacity, status, load,
+              last_assigned_at, sip_extension)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
            ON CONFLICT (id) DO UPDATE
              SET name = EXCLUDED.name,
                  skills = EXCLUDED.skills,
@@ -171,12 +172,13 @@ export function createPostgresStore({ pool }) {
                  status = EXCLUDED.status,
                  load = EXCLUDED.load,
                  last_assigned_at = EXCLUDED.last_assigned_at,
+                 sip_extension = EXCLUDED.sip_extension,
                  updated_at = now()
            RETURNING *`,
           [
             agent.id, agent.tenantId, agent.name || '', agent.skills || [],
             agent.channels || [], agent.capacity || 1, agent.status || 'offline',
-            agent.load || 0, agent.lastAssignedAt || 0,
+            agent.load || 0, agent.lastAssignedAt || 0, agent.sipExtension || null,
           ],
         );
         return rows[0];
