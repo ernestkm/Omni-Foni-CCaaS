@@ -5,6 +5,7 @@ import {
 import {
   getClaims, getToken, handleRedirect, signIn, signOut,
 } from './auth.js';
+import { api } from './api.js';
 import {
   AiConsolePage, ApprovalsPage, AuditPage, CallHistoryPage, CopilotPage, InboxPage,
   KnowledgePage, MessagesPage, PbxPage, PostCallPage, QueuesPage, ReportsPage,
@@ -50,6 +51,61 @@ const WORKSPACES = [
 ];
 
 const ALL_PAGES = WORKSPACES.flatMap((workspace) => workspace.pages);
+
+function PresenceControl() {
+  const [extension, setExtension] = useState(() => localStorage.getItem('omni_sip_extension') || '');
+  const [status, setStatus] = useState('offline');
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(() => !localStorage.getItem('omni_sip_extension'));
+
+  async function update(next) {
+    if (!extension.trim()) {
+      setEditing(true);
+      return;
+    }
+    try {
+      await api('/platform/api/agents/presence', {
+        method: 'POST', body: { extension: extension.trim(), status: next },
+      });
+      localStorage.setItem('omni_sip_extension', extension.trim());
+      setStatus(next);
+      setError('');
+      setEditing(false);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <div className="presence">
+      {editing ? (
+        <input
+          className="presence-input"
+          aria-label="SIP extension"
+          placeholder="SIP ext"
+          value={extension}
+          onChange={(event) => setExtension(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter') update(status); }}
+        />
+      ) : (
+        <button type="button" className="presence-ext" onClick={() => setEditing(true)}>
+          {extension}
+        </button>
+      )}
+      <select
+        className="presence-select"
+        aria-label="Agent status"
+        value={status}
+        onChange={(event) => update(event.target.value)}
+      >
+        {['available', 'away', 'offline'].map((value) => (
+          <option key={value} value={value}>{value}</option>
+        ))}
+      </select>
+      {error ? <span className="presence-error">{error}</span> : null}
+    </div>
+  );
+}
 
 function Page({ id }) {
   switch (id) {
@@ -146,6 +202,7 @@ export default function App() {
           Omni-Foni CCaaS
         </HeaderName>
         <HeaderGlobalBar>
+          <PresenceControl />
           <span className="header-meta">
             {(claims?.tenant_id || 'tenant').slice(0, 8)}
             {' · '}
