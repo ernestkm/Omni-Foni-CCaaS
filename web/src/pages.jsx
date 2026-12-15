@@ -368,6 +368,181 @@ export function ApprovalsPage() {
   );
 }
 
+export function KnowledgePage() {
+  const [title, setTitle] = useState('');
+  const [text, setText] = useState('');
+  const [mimeType, setMimeType] = useState('text/plain');
+  const [documents, setDocuments] = useState([]);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    try {
+      const result = await api('/ai/api/agentic/knowledge');
+      setDocuments(result.documents || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function ingest() {
+    setBusy(true);
+    setError('');
+    try {
+      await api('/ai/api/agentic/knowledge', {
+        method: 'POST', body: { title, text, mimeType },
+      });
+      setText('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function search() {
+    setError('');
+    try {
+      const result = await api('/ai/api/agentic/knowledge/search', {
+        method: 'POST', body: { query, topK: 5 },
+      });
+      setResults(result.results || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function remove(id) {
+    try {
+      await api(`/ai/api/agentic/knowledge/${id}`, { method: 'DELETE' });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="split">
+      <section className="panel">
+        <h2>Add a document</h2>
+        <TextInput id="doc-title" labelText="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <TextInput id="doc-mime" labelText="MIME type" value={mimeType} onChange={(e) => setMimeType(e.target.value)} />
+        <TextArea id="doc-text" labelText="Content" rows={8} value={text} onChange={(e) => setText(e.target.value)} />
+        <Button onClick={ingest} disabled={busy || !title.trim() || !text.trim()}>
+          {busy ? 'Ingesting' : 'Ingest'}
+        </Button>
+        <h2>Documents</h2>
+        {documents.map((doc) => (
+          <Tile key={doc.id} className="queue">
+            <strong>{doc.title}</strong>
+            <Tag type="gray">{doc.mime_type}</Tag>
+            <span>{doc.chunk_count} chunks</span>
+            <Button size="sm" kind="danger" onClick={() => remove(doc.id)}>Delete</Button>
+          </Tile>
+        ))}
+        {documents.length === 0 ? <p className="muted">No documents yet.</p> : null}
+      </section>
+      <section className="panel">
+        <h2>Search</h2>
+        <TextInput id="kb-query" labelText="Query" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Button size="sm" onClick={search} disabled={!query.trim()}>Search</Button>
+        <ErrorNote error={error} onClose={() => setError('')} />
+        {results.map((result) => (
+          <Tile key={result.id} className="approval">
+            <Tag type="blue">score {result.score.toFixed(3)}</Tag>
+            <p>{result.content}</p>
+          </Tile>
+        ))}
+        {results.length === 0 ? <p className="muted">No results yet.</p> : null}
+      </section>
+    </div>
+  );
+}
+
+export function PostCallPage() {
+  const [callId, setCallId] = useState(crypto.randomUUID());
+  const [transcript, setTranscript] = useState('');
+  const [summary, setSummary] = useState(null);
+  const [items, setItems] = useState([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    try {
+      const result = await api('/ai/api/agentic/post-call');
+      setItems(result.summaries || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function run() {
+    setBusy(true);
+    setError('');
+    setSummary(null);
+    try {
+      const result = await api('/ai/api/agentic/post-call', {
+        method: 'POST', body: { callId, transcript },
+      });
+      setSummary(result);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="split">
+      <section className="panel">
+        <h2>Summarize a call</h2>
+        <TextInput id="call-id" labelText="Call ID" value={callId} onChange={(e) => setCallId(e.target.value)} />
+        <TextArea
+          id="transcript"
+          labelText="Transcript"
+          rows={10}
+          value={transcript}
+          onChange={(e) => setTranscript(e.target.value)}
+        />
+        <Button onClick={run} disabled={busy || transcript.trim().length < 10}>
+          {busy ? 'Summarizing' : 'Summarize'}
+        </Button>
+        <ErrorNote error={error} onClose={() => setError('')} />
+        {summary ? (
+          <Tile className="approval">
+            <div className="row">
+              <Tag type="green">{summary.sentiment}</Tag>
+              <Tag type="blue">{summary.disposition}</Tag>
+              <Tag type="gray">confidence {summary.confidence}</Tag>
+            </div>
+            <p>{summary.summary}</p>
+            <p className="muted">{summary.nextAction}</p>
+          </Tile>
+        ) : null}
+      </section>
+      <section className="panel">
+        <h2>Recent summaries</h2>
+        {items.map((item) => (
+          <Tile key={item.id} className="queue">
+            <strong>{item.call_id.slice(0, 8)}</strong>
+            <Tag type="blue">{item.disposition}</Tag>
+            <span>{item.summary.slice(0, 120)}</span>
+          </Tile>
+        ))}
+        {items.length === 0 ? <p className="muted">No summaries yet.</p> : null}
+      </section>
+    </div>
+  );
+}
+
 export function AiConsolePage() {
   const [event, setEvent] = useState('call.completed');
   const [text, setText] = useState('Where is my order?');

@@ -24,6 +24,35 @@ export function parsePlan(text) {
   }
 }
 
+export function createOllamaCompletion({
+  baseUrl = 'http://127.0.0.1:11434', model = 'qwen2.5:1.5b-instruct',
+  timeoutMs = 120_000, fetchImpl = globalThis.fetch,
+}) {
+  const base = String(baseUrl).replace(/\/$/, '');
+  return {
+    async complete({ system, prompt, maxTokens = 300 }) {
+      const res = await fetchImpl(`${base}/api/chat`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          model,
+          stream: false,
+          format: 'json',
+          messages: [
+            ...(system ? [{ role: 'system', content: system }] : []),
+            { role: 'user', content: prompt },
+          ],
+          options: { temperature: 0.1, num_predict: maxTokens },
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) throw new Error(`completion request failed: ${res.status}`);
+      const data = await res.json();
+      return data.message?.content || '';
+    },
+  };
+}
+
 export function createOllamaPlanner({
   baseUrl = 'http://127.0.0.1:11434', model = 'qwen2.5:7b-instruct',
   timeoutMs = 30_000, fetchImpl = globalThis.fetch,

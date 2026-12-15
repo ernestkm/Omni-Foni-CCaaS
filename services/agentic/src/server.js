@@ -11,8 +11,11 @@ import { createToolRegistry } from './tools.js';
 import { createApprovalStore } from './approvals.js';
 import { createAuditChain } from './audit.js';
 import { createOrchestrator } from './orchestrator.js';
-import { createPostgresApprovalStore, createPostgresAuditChain } from './persistence.js';
-import { createOllamaPlanner } from './planner.js';
+import {
+  createPgSummaryStore, createPostgresApprovalStore, createPostgresAuditChain,
+} from './persistence.js';
+import { createOllamaCompletion, createOllamaPlanner } from './planner.js';
+import { createPostCallPipeline } from './postcall.js';
 import { createHttpToolHandlers } from './tool-handlers.js';
 import {
   createOllamaEmbed, createPgDocumentStore, createPgVectorStore, createRetriever,
@@ -27,6 +30,7 @@ export function createAgenticServer({
   orchestrator,
   approvals,
   knowledge,
+  postCall,
   resolver,
 } = {}) {
   if (!orchestrator) throw new Error('orchestrator is required');
@@ -114,6 +118,31 @@ export function createAgenticServer({
       }),
     });
   });
+  router.post('/api/agentic/post-call', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!postCall) throw new ValidationError('post-call pipeline unavailable', 503);
+    const body = await readJson(req, { limit: 512 * 1024 });
+    const result = await postCall.process({
+      tenantId: identity.tenantId,
+      callId: body.callId,
+      transcript: body.transcript,
+      metadata: body.metadata,
+    });
+    metrics.inc('postcall_requests_total', { result: 'ok' });
+    sendJson(res, 200, result);
+  });
+  router.get('/api/agentic/post-call', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!postCall) throw new ValidationError('post-call pipeline unavailable', 503);
+    sendJson(res, 200, { summaries: await postCall.list(identity.tenantId) });
+  });
+  router.get('/api/agentic/post-call/:callId', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!postCall) throw new ValidationError('post-call pipeline unavailable', 503);
+    const summary = await postCall.get(identity.tenantId, req.params.callId);
+    if (!summary) return sendJson(res, 404, { error: 'not found' });
+    return sendJson(res, 200, summary);
+  });
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -189,8 +218,20 @@ export async function startAgentic(options = {}) {
   const orchestrator = createOrchestrator({
     planner, validator, tools, approvals, audit, retriever, workflow, logger,
   });
+  const postCall = pool
+    ? createPostCallPipeline({
+      llm: createOllamaCompletion({
+        baseUrl: config.ollama.url,
+        model: config.ollama.model,
+        timeoutMs: config.ollama.timeoutMs,
+      }),
+      validator,
+      store: createPgSummaryStore({ pool }),
+      logger,
+    })
+    : undefined;
   const app = createAgenticServer({
-    config, logger, metrics, orchestrator, approvals, knowledge,
+    config, logger, metrics, orchestrator, approvals, knowledge, postCall,
   });
   const running = await app.start();
   logger('info', 'agentic.started', { port: running.port, rag: Boolean(retriever) });

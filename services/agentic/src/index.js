@@ -5,8 +5,9 @@ export { createToolRegistry, TOOL_RISK } from './tools.js';
 export { createAuditChain, createHashChain, hashEntry } from './audit.js';
 export { approvalView, createApprovalStore } from './approvals.js';
 export {
-  createPostgresApprovalStore, createPostgresAuditChain, rowToApproval,
+  createPgSummaryStore, createPostgresApprovalStore, createPostgresAuditChain, rowToApproval,
 } from './persistence.js';
+export { POSTCALL_SYSTEM, createPostCallPipeline } from './postcall.js';
 export {
   chunkDocument, cosineSimilarity, createOllamaEmbed, createPgDocumentStore,
   createPgVectorStore, createRetriever,

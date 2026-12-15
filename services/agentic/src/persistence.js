@@ -126,6 +126,65 @@ export function createPostgresApprovalStore({
   };
 }
 
+export function createPgSummaryStore({ pool } = {}) {
+  if (!pool) throw new Error('pool is required');
+  const columns = `id, tenant_id, call_id, summary, sentiment, disposition, next_action,
+    confidence, injection_flags, redacted_transcript, created_at`;
+
+  return {
+    async save(summary) {
+      requireUuid(summary.tenantId, 'tenantId');
+      requireUuid(summary.callId, 'callId');
+      return withTenant(pool, summary.tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO ai_call_summaries
+             (id, tenant_id, call_id, summary, sentiment, disposition, next_action,
+              confidence, injection_flags, redacted_transcript, created_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,to_timestamp($11/1000.0))
+           ON CONFLICT (tenant_id, call_id) DO UPDATE
+             SET summary = EXCLUDED.summary,
+                 sentiment = EXCLUDED.sentiment,
+                 disposition = EXCLUDED.disposition,
+                 next_action = EXCLUDED.next_action,
+                 confidence = EXCLUDED.confidence,
+                 injection_flags = EXCLUDED.injection_flags,
+                 redacted_transcript = EXCLUDED.redacted_transcript
+           RETURNING ${columns}`,
+          [
+            summary.id, summary.tenantId, summary.callId, summary.summary,
+            summary.sentiment, summary.disposition, summary.nextAction || null,
+            summary.confidence, summary.injectionFlags || [], summary.redactedTranscript,
+            summary.createdAt,
+          ],
+        );
+        return rows[0];
+      });
+    },
+    async list(tenantId) {
+      requireUuid(tenantId, 'tenantId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT ${columns} FROM ai_call_summaries
+            WHERE tenant_id = $1 ORDER BY created_at DESC LIMIT 200`,
+          [tenantId],
+        );
+        return rows;
+      });
+    },
+    async get({ tenantId, callId }) {
+      requireUuid(tenantId, 'tenantId');
+      requireUuid(callId, 'callId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT ${columns} FROM ai_call_summaries WHERE tenant_id = $1 AND call_id = $2`,
+          [tenantId, callId],
+        );
+        return rows[0] || null;
+      });
+    },
+  };
+}
+
 export function createPostgresAuditChain({ pool, now = Date.now } = {}) {
   if (!pool) throw new Error('pool is required');
 

@@ -33,6 +33,20 @@ export const PLAN_SCHEMA = {
   },
 };
 
+export const POSTCALL_SCHEMA = {
+  $id: 'agentic.postcall',
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'sentiment', 'disposition', 'confidence'],
+  properties: {
+    summary: { type: 'string', minLength: 3, maxLength: 800 },
+    sentiment: { type: 'string', enum: ['positive', 'neutral', 'negative', 'mixed'] },
+    disposition: { type: 'string', enum: ['resolved', 'follow_up', 'escalated', 'no_contact', 'spam'] },
+    nextAction: { type: 'string', maxLength: 300 },
+    confidence: { type: 'number', minimum: 0, maximum: 1 },
+  },
+};
+
 export const TOOL_SCHEMAS = {
   'kb.search': {
     type: 'object', additionalProperties: false, required: ['query'],
@@ -70,6 +84,7 @@ export function createValidator() {
     allErrors: true, strict: true, strictRequired: false, coerceTypes: false,
   });
   const plan = ajv.compile(PLAN_SCHEMA);
+  const postCall = ajv.compile(POSTCALL_SCHEMA);
   const tools = Object.fromEntries(
     Object.entries(TOOL_SCHEMAS).map(([name, schema]) => [name, ajv.compile(schema)]),
   );
@@ -80,6 +95,10 @@ export function createValidator() {
     validatePlan(value) {
       const ok = plan(value);
       return ok ? { ok: true, value } : { ok: false, errors: formatErrors(plan.errors) };
+    },
+    validatePostCall(value) {
+      const ok = postCall(value);
+      return ok ? { ok: true, value } : { ok: false, errors: formatErrors(postCall.errors) };
     },
     validateToolArgs(name, value) {
       const validate = tools[name];

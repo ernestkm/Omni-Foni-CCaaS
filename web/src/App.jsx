@@ -7,7 +7,8 @@ import {
   getClaims, getToken, handleRedirect, signIn, signOut,
 } from './auth.js';
 import {
-  AiConsolePage, ApprovalsPage, InboxPage, QueuesPage, WallboardPage,
+  AiConsolePage, ApprovalsPage, InboxPage, KnowledgePage, PostCallPage, QueuesPage,
+  WallboardPage,
 } from './pages.jsx';
 
 const PAGES = [
@@ -15,6 +16,8 @@ const PAGES = [
   ['wallboard', 'Wallboard'],
   ['queues', 'Queues'],
   ['approvals', 'Approvals'],
+  ['knowledge', 'Knowledge'],
+  ['postcall', 'Post Call'],
   ['ai', 'AI Console'],
 ];
 
@@ -106,6 +109,8 @@ export default function App() {
         {page === 'wallboard' ? <WallboardPage /> : null}
         {page === 'queues' ? <QueuesPage /> : null}
         {page === 'approvals' ? <ApprovalsPage /> : null}
+        {page === 'knowledge' ? <KnowledgePage /> : null}
+        {page === 'postcall' ? <PostCallPage /> : null}
         {page === 'ai' ? <AiConsolePage /> : null}
       </main>
     </>
