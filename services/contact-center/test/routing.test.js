@@ -130,6 +130,14 @@ test('callbacks are only scheduled when the item allows them', () => {
   assert.equal(engine.snapshot().callbacks.length, 1);
 });
 
+test('waiting items are listed only for their tenant', () => {
+  const { engine } = setup();
+  const item = engine.enqueue({ tenantId: TENANT, queueId: QUEUE });
+  assert.equal(engine.listWaiting(QUEUE, { tenantId: TENANT }).length, 1);
+  assert.deepEqual(engine.listWaiting(QUEUE, { tenantId: OTHER }), []);
+  assert.equal(engine.listWaiting(QUEUE)[0].id, item.id);
+});
+
 test('cross-tenant queue access is rejected', () => {
   const { engine } = setup();
   assert.throws(() => engine.enqueue({ tenantId: OTHER, queueId: QUEUE }), /queue not found/);

@@ -273,6 +273,12 @@ export function createContactCenterServer({
     await store.saveQueue?.(queue);
     sendJson(res, 201, queue);
   });
+  router.get('/api/queues/:id/items', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    sendJson(res, 200, {
+      items: routing.listWaiting(req.params.id, { tenantId: identity.tenantId }),
+    });
+  });
   router.post('/api/queues/:id/items', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const body = await readJson(req);

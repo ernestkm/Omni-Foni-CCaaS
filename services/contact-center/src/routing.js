@@ -168,6 +168,12 @@ export function createRoutingEngine({
       emit('queue.joined', { itemId: item.id, queueId, priority });
       return item;
     },
+    listWaiting(queueId, { tenantId } = {}) {
+      requireUuid(queueId, 'queueId');
+      const queue = queues.get(queueId);
+      if (!queue || (tenantId && queue.tenantId !== tenantId)) return [];
+      return (waiting.get(queueId) || []).map((item) => ({ ...item }));
+    },
     dequeue(queueId, { tenantId } = {}) {
       requireUuid(queueId, 'queueId');
       const queue = queues.get(queueId);

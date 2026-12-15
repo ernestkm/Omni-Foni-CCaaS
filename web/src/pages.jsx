@@ -337,6 +337,8 @@ export function QueuesPage() {
   const [agentName, setAgentName] = useState('');
   const [agentSip, setAgentSip] = useState('');
   const [agentCapacity, setAgentCapacity] = useState('1');
+  const [selectedQueue, setSelectedQueue] = useState(null);
+  const [queueItems, setQueueItems] = useState([]);
   const [error, setError] = useState('');
   const [callsError, setCallsError] = useState('');
 
@@ -426,6 +428,16 @@ export function QueuesPage() {
       setAgentName('');
       setAgentSip('');
       await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function viewQueue(queue) {
+    try {
+      const result = await api(`/platform/api/queues/${queue.id}/items`);
+      setSelectedQueue(queue);
+      setQueueItems(result.items || []);
     } catch (err) {
       setError(err.message);
     }
@@ -576,6 +588,7 @@ export function QueuesPage() {
               <strong>{queue.name}</strong>
               <span>{queue.waiting} waiting</span>
               <Tag type="blue">{queue.strategy}</Tag>
+              <Button size="sm" kind="ghost" onClick={() => viewQueue(queue)}>View waiting</Button>
               <Button size="sm" onClick={() => dequeue(queue.id)}>Dequeue</Button>
             </Tile>
           ))}
@@ -623,6 +636,37 @@ export function QueuesPage() {
           {agents.length === 0 ? <p className="muted">No agents registered.</p> : null}
         </section>
       </div>
+      {selectedQueue ? (
+        <section className="panel">
+          <div className="row">
+            <h2>Waiting in {selectedQueue.name}</h2>
+            <Button size="sm" kind="tertiary" onClick={() => viewQueue(selectedQueue)}>
+              Refresh
+            </Button>
+          </div>
+          <table className="cds--data-table">
+            <thead>
+              <tr>
+                <th>Channel</th><th>Priority</th><th>Enqueued</th>
+                <th>SLA due</th><th>Attempts</th><th>Contact</th>
+              </tr>
+            </thead>
+            <tbody>
+              {queueItems.map((item) => (
+                <tr key={item.id}>
+                  <td>{item.channel}</td>
+                  <td>{item.priority}</td>
+                  <td>{new Date(item.enqueuedAt).toLocaleTimeString()}</td>
+                  <td>{new Date(item.slaDueAt).toLocaleTimeString()}</td>
+                  <td>{item.attempts}</td>
+                  <td>{item.contactRef || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {queueItems.length === 0 ? <p className="muted">No contacts waiting.</p> : null}
+        </section>
+      ) : null}
     </div>
   );
 }
