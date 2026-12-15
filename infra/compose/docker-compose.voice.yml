@@ -192,6 +192,29 @@ services:
       - host_access_net
     mem_limit: 1g
 
+  connectors:
+    <<: *app
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.platform
+    command: ["node", "services/connectors/src/server.js"]
+    environment:
+      NODE_ENV: production
+      PORT: "18104"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      CONTEXT_SECRET: ${CONTEXT_SECRET:?set CONTEXT_SECRET}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+    ports:
+      - "127.0.0.1:18104:18104"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - app_net
+      - data_net
+      - host_access_net
+    mem_limit: 512m
+
   workflow:
     image: ${NODERED_IMAGE:?set and pin NODERED_IMAGE}
     profiles: ["workflow"]

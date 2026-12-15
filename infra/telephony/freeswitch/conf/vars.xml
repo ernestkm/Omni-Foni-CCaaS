@@ -1,0 +1,14 @@
+<include>
+  <!-- Rendered by scripts/render-freeswitch-config.sh. Do not commit real values. -->
+  <X-PRE-PROCESS cmd="set" data="domain=__SIP_DOMAIN__"/>
+  <X-PRE-PROCESS cmd="set" data="default_password=__EXTENSION_PASSWORD__"/>
+  <X-PRE-PROCESS cmd="set" data="esl_password=__ESL_PASSWORD__"/>
+  <X-PRE-PROCESS cmd="set" data="internal_sip_port=__SIP_PORT__"/>
+  <X-PRE-PROCESS cmd="set" data="internal_tls_port=__SIP_TLS_PORT__"/>
+  <X-PRE-PROCESS cmd="set" data="internal_wss_port=__WSS_PORT__"/>
+  <X-PRE-PROCESS cmd="set" data="recordings_dir=$${base_dir}/recordings"/>
+  <X-PRE-PROCESS cmd="set" data="storage_dir=$${base_dir}/storage"/>
+  <X-PRE-PROCESS cmd="set" data="cache_dir=$${base_dir}/cache"/>
+  <X-PRE-PROCESS cmd="set" data="certs_dir=$${base_dir}/certs"/>
+  <X-PRE-PROCESS cmd="set" data="sounds_dir=/usr/share/freeswitch/sounds"/>
+</include>

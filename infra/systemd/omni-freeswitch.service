@@ -1,0 +1,46 @@
+[Unit]
+Description=Omni-Foni standalone FreeSWITCH
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+EnvironmentFile=/etc/omni/voice-platform.env
+ExecStart=/usr/bin/freeswitch \
+  -base /opt/omni/freeswitch \
+  -conf /opt/omni/freeswitch/conf \
+  -db /opt/omni/freeswitch/db \
+  -log /opt/omni/freeswitch/log \
+  -run /opt/omni/freeswitch/run \
+  -recordings /opt/omni/freeswitch/recordings \
+  -storage /opt/omni/freeswitch/storage \
+  -cache /opt/omni/freeswitch/cache \
+  -certs /opt/omni/freeswitch/certs \
+  -scripts /opt/omni/freeswitch/scripts \
+  -temp /tmp \
+  -sounds /usr/share/freeswitch/sounds \
+  -mod /usr/lib/freeswitch/mod \
+  -nonat -nf
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+LimitNOFILE=65535
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=2G
+TasksMax=512
+
+[Install]
+WantedBy=multi-user.target

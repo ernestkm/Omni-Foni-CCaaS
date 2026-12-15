@@ -1,0 +1,16 @@
+{
+  "name": "@omni/connectors",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@omni/shared": "*",
+    "pg": "^8.13.1"
+  }
+}

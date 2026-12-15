@@ -1,0 +1,12 @@
+<configuration name="switch.conf" description="Core Configuration">
+  <settings>
+    <param name="max-sessions" value="200"/>
+    <param name="sessions-per-second" value="20"/>
+    <param name="rtp-start-port" value="20000"/>
+    <param name="rtp-end-port" value="20099"/>
+    <param name="default-ptimes" value="20"/>
+    <param name="colorize-console-text" value="false"/>
+    <param name="dialplan-timestamps" value="false"/>
+    <param name="core-db-dsn" value="sqlite://$${db_dir}/omni-core.db"/>
+  </settings>
+</configuration>
