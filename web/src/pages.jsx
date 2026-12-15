@@ -1934,6 +1934,9 @@ export function PbxPage() {
   const [vmExtension, setVmExtension] = useState('');
   const [vmCreated, setVmCreated] = useState(null);
   const [conferences, setConferences] = useState([]);
+  const [blockedNumbers, setBlockedNumbers] = useState([]);
+  const [blockNumber, setBlockNumber] = useState('');
+  const [blockReason, setBlockReason] = useState('');
   const [settingsExtensionId, setSettingsExtensionId] = useState('');
   const [settingsDnd, setSettingsDnd] = useState(false);
   const [settingsForward, setSettingsForward] = useState('');
@@ -1956,13 +1959,14 @@ export function PbxPage() {
   async function load() {
     setError('');
     try {
-      const [domainResult, extensionResult, ringResult, ivrResult, vmResult, confResult] = await Promise.all([
+      const [domainResult, extensionResult, ringResult, ivrResult, vmResult, confResult, blockResult] = await Promise.all([
         api('/pbx/api/pbx/domains'),
         api('/pbx/api/pbx/extensions'),
         api('/pbx/api/pbx/ring-groups'),
         api('/pbx/api/pbx/ivr-menus'),
         api('/pbx/api/pbx/voicemail-boxes'),
         api('/pbx/api/pbx/conferences'),
+        api('/pbx/api/pbx/blocked-numbers'),
       ]);
       setDomains(domainResult.domains || []);
       setExtensions(extensionResult.extensions || []);
@@ -1970,6 +1974,7 @@ export function PbxPage() {
       setIvrMenus(ivrResult.ivrMenus || []);
       setVoicemailBoxes(vmResult.voicemailBoxes || []);
       setConferences(confResult.conferences || []);
+      setBlockedNumbers(blockResult.blockedNumbers || []);
       if (!domainId && domainResult.domains?.[0]) setDomainId(domainResult.domains[0].id);
     } catch (err) {
       setError(err.message);
@@ -2063,6 +2068,29 @@ export function PbxPage() {
           forwardMode: settingsMode,
         },
       });
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function createBlockedNumber() {
+    try {
+      await api('/pbx/api/pbx/blocked-numbers', {
+        method: 'POST',
+        body: { domainId, number: blockNumber, reason: blockReason || null },
+      });
+      setBlockNumber('');
+      setBlockReason('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function removeBlockedNumber(id) {
+    try {
+      await api(`/pbx/api/pbx/blocked-numbers/${id}`, { method: 'DELETE' });
       await load();
     } catch (err) {
       setError(err.message);
@@ -2451,6 +2479,50 @@ export function PbxPage() {
           </tbody>
         </table>
         {conferences.length === 0 ? <p className="muted">No conference rooms yet.</p> : null}
+      </section>
+
+      <section className="panel">
+        <h2>Blocked callers</h2>
+        <div className="row">
+          {domainSelect}
+          <TextInput
+            id="block-number"
+            labelText="Number"
+            value={blockNumber}
+            onChange={(event) => setBlockNumber(event.target.value)}
+          />
+          <TextInput
+            id="block-reason"
+            labelText="Reason"
+            value={blockReason}
+            onChange={(event) => setBlockReason(event.target.value)}
+          />
+          <Button
+            size="sm"
+            onClick={createBlockedNumber}
+            disabled={!domainId || !blockNumber.trim()}
+          >
+            Block number
+          </Button>
+        </div>
+        <table className="cds--data-table">
+          <thead><tr><th>Number</th><th>Domain</th><th>Reason</th><th>Actions</th></tr></thead>
+          <tbody>
+            {blockedNumbers.map((entry) => (
+              <tr key={entry.id}>
+                <td>{entry.number}</td>
+                <td>{entry.domain}</td>
+                <td>{entry.reason || ''}</td>
+                <td>
+                  <Button size="sm" kind="danger" onClick={() => removeBlockedNumber(entry.id)}>
+                    Remove
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {blockedNumbers.length === 0 ? <p className="muted">No blocked numbers.</p> : null}
       </section>
 
       <section className="panel">

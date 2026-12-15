@@ -145,6 +145,12 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
   const parked = renderDialplan({ context: 'default' });
   assert.match(parked, /valet_park" data="main auto in 7010 7019/);
   assert.match(parked, /valet_park" data="main auto out 7010 7019/);
+
+  const blocked = renderDialplan({
+    context: 'default', blocked: [{ number: '+27829990000', reason: 'spam' }],
+  });
+  assert.match(blocked, /CALL_REJECTED/);
+  assert.ok(blocked.includes('\\+27829990000'));
 });
 
 test('management APIs enforce roles and tenant isolation', async () => {
@@ -467,6 +473,35 @@ test('voicemail messages are listed and streamed only to their tenant', async ()
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('blocked numbers are tenant-scoped and removable', async () => {
+  const { app, base } = await boot();
+  try {
+    const admin = context(TENANT, ['admin']);
+    const agent = context(TENANT, ['agent']);
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+    const created = await jsonCall(base, 'POST', '/api/pbx/blocked-numbers', admin, {
+      domainId: domain.json.id, number: '+27829990000', reason: 'spam',
+    });
+    assert.equal(created.status, 201);
+
+    const listed = await jsonCall(base, 'GET', '/api/pbx/blocked-numbers', agent);
+    assert.equal(listed.json.blockedNumbers.length, 1);
+    const foreign = await jsonCall(base, 'GET', '/api/pbx/blocked-numbers', context(OTHER, ['agent']));
+    assert.deepEqual(foreign.json.blockedNumbers, []);
+
+    assert.equal((await jsonCall(
+      base, 'DELETE', `/api/pbx/blocked-numbers/${created.json.id}`, admin,
+    )).status, 200);
+    assert.equal((await jsonCall(base, 'GET', '/api/pbx/blocked-numbers', agent))
+      .json.blockedNumbers.length, 0);
+    assert.equal((await jsonCall(base, 'POST', '/api/pbx/blocked-numbers', admin, {
+      domainId: domain.json.id, number: 'not-a-number',
+    })).status, 400);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
   }
 });
 

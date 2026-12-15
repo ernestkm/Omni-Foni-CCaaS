@@ -4,6 +4,10 @@ const XML_ENTITIES = {
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
 };
 
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function escapeXml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => XML_ENTITIES[char]);
 }
@@ -128,7 +132,7 @@ ${extension.forwardTo ? forward : ''}        <action application="voicemail" dat
 
 export function renderDialplan({
   context = 'default', extensions = [], ringGroups = [], ivrs = [], conferences = [],
-  recordingsDir, recordCalls = false, promptsDir, humanFallback,
+  blocked = [], recordingsDir, recordCalls = false, promptsDir, humanFallback,
 }) {
   const extensionEntries = extensions.map((extension) => `    <extension name="pbx-${escapeXml(extension.extension)}">
       <condition field="destination_number" expression="^${escapeXml(extension.extension)}$">
@@ -173,7 +177,13 @@ ${optionEntries}`;
         <action application="conference" data="conf-${escapeXml(conference.id)}@default"/>
       </condition>
     </extension>`).join('\n');
+  const blockedEntries = blocked.map((entry) => `    <extension name="block-${escapeXml(String(entry.number).replace(/[^0-9]/g, ''))}" continue="false">
+      <condition field="caller_id_number" expression="^${escapeXml(escapeRegex(entry.number))}$">
+        <action application="hangup" data="CALL_REJECTED"/>
+      </condition>
+    </extension>`).join('\n');
   const entries = [
+    blockedEntries,
     systemExtensions(context, { promptsDir, humanFallback }),
     extensionEntries, ringEntries, ivrEntries, conferenceEntries,
   ].filter(Boolean).join('\n');

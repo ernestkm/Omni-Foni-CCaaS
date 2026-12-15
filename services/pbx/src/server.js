@@ -176,6 +176,34 @@ export function createPbxServer({
     sendJson(res, 200, publicExtension(updated));
   });
 
+  router.post('/api/pbx/blocked-numbers', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const body = await readJson(req);
+    const domainId = requireUuid(body.domainId, 'domainId');
+    const number = requireString(body.number, 'number', { max: 20 });
+    if (!/^\+?[0-9]{3,20}$/.test(number)) {
+      throw new ValidationError('number must be 3-20 digits with an optional leading +');
+    }
+    const reason = body.reason ? requireString(body.reason, 'reason', { max: 200 }) : null;
+    const domain = await store.getDomain({ tenantId: identity.tenantId, id: domainId });
+    if (!domain) throw new ValidationError('domain not found', 404);
+    sendJson(res, 201, await store.createBlockedNumber({
+      tenantId: identity.tenantId, domainId, number, reason,
+    }));
+  });
+
+  router.get('/api/pbx/blocked-numbers', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    sendJson(res, 200, { blockedNumbers: await store.listBlockedNumbers(identity.tenantId) });
+  });
+
+  router.add('DELETE', '/api/pbx/blocked-numbers/:id', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    sendJson(res, 200, await store.deleteBlockedNumber({
+      tenantId: identity.tenantId, id: req.params.id,
+    }));
+  });
+
   router.post('/api/pbx/ring-groups', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     const body = await readJson(req);
@@ -465,6 +493,7 @@ export function createPbxServer({
       recordCalls: config.recordCalls,
       promptsDir: config.promptsDir,
       humanFallback: config.humanFallback,
+      blocked: await store.blockedLookup({ context }),
     };
     const destination = params.get('Caller-Destination-Number') || params.get('destination_number') || '';
     logger('debug', 'pbx.xml_dialplan', {

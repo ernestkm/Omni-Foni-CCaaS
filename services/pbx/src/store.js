@@ -11,6 +11,7 @@ export function createMemoryStore() {
   const cdrs = [];
   const voicemailBoxes = [];
   const conferences = [];
+  const blockedNumbers = [];
   return {
     domains,
     extensions,
@@ -21,6 +22,41 @@ export function createMemoryStore() {
     cdrs,
     voicemailBoxes,
     conferences,
+    blockedNumbers,
+    async createBlockedNumber({ tenantId, domainId, number, reason }) {
+      const domain = domains.find((row) => row.id === domainId && row.tenantId === tenantId);
+      if (!domain) throw new ValidationError('domain not found', 404);
+      if (blockedNumbers.some((row) => row.domainId === domainId && row.number === number)) {
+        throw new ValidationError('number already blocked', 409);
+      }
+      const row = {
+        id: randomUUID(), tenantId, domainId, number, reason: reason || null,
+        createdAt: new Date().toISOString(),
+      };
+      blockedNumbers.push(row);
+      return { ...row, domain: domain.name };
+    },
+    async listBlockedNumbers(tenantId) {
+      return blockedNumbers
+        .filter((row) => row.tenantId === tenantId)
+        .map((row) => ({
+          ...row,
+          domain: domains.find((domain) => domain.id === row.domainId)?.name || '',
+        }));
+    },
+    async deleteBlockedNumber({ tenantId, id }) {
+      const index = blockedNumbers.findIndex((row) => row.tenantId === tenantId && row.id === id);
+      if (index < 0) throw new ValidationError('blocked number not found', 404);
+      return blockedNumbers.splice(index, 1)[0];
+    },
+    async blockedLookup({ context }) {
+      return blockedNumbers
+        .filter((row) => {
+          const domain = domains.find((entry) => entry.id === row.domainId);
+          return domain && (domain.context === context || domain.name === context);
+        })
+        .map((row) => ({ number: row.number, reason: row.reason }));
+    },
     async createConference({ tenantId, domainId, number, name, maxMembers }) {
       const domain = domains.find((row) => row.id === domainId && row.tenantId === tenantId);
       if (!domain) throw new ValidationError('domain not found', 404);
@@ -558,6 +594,43 @@ export function createPostgresStore({ pool } = {}) {
         id: row.id, number: row.number, domainName: row.domain_name,
         context: row.context, name: row.name, maxMembers: row.max_members,
       }));
+    },
+    async createBlockedNumber({ tenantId, domainId, number, reason }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO pbx_blocked_numbers (tenant_id, domain_id, number, reason)
+           VALUES ($1,$2,$3,$4) RETURNING *`,
+          [tenantId, domainId, number, reason],
+        );
+        return rows[0];
+      });
+    },
+    async listBlockedNumbers(tenantId) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT b.*, d.name AS domain
+             FROM pbx_blocked_numbers b
+             JOIN pbx_domains d ON d.id = b.domain_id
+            WHERE b.tenant_id = $1
+            ORDER BY d.name, b.number`,
+          [tenantId],
+        );
+        return rows;
+      });
+    },
+    async deleteBlockedNumber({ tenantId, id }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          'DELETE FROM pbx_blocked_numbers WHERE tenant_id = $1 AND id = $2 RETURNING id',
+          [tenantId, id],
+        );
+        if (!rows[0]) throw new ValidationError('blocked number not found', 404);
+        return rows[0];
+      });
+    },
+    async blockedLookup({ context }) {
+      const { rows } = await pool.query('SELECT * FROM pbx_blocked_lookup($1)', [context]);
+      return rows.map((row) => ({ number: row.number, reason: row.reason }));
     },
     async directoryLookup({ domain, extension }) {
       const { rows } = await pool.query(
