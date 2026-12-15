@@ -170,7 +170,7 @@ export function createRoutingEngine({
       for (let index = 0; index < list.length; index += 1) {
         const item = list[index];
         const agent = pickAgent(item);
-        if (!agent) return null;
+        if (!agent) continue;
         list.splice(index, 1);
         agent.load += 1;
         agent.lastAssignedAt = now();
@@ -223,6 +223,21 @@ export function createRoutingEngine({
       });
       emit('queue.callback_scheduled', { callbackId: id, itemId });
       return callbacks.get(id);
+    },
+    restore({ waiting: items = [], reservations: rows = [] } = {}) {
+      for (const item of items) {
+        const list = waiting.get(item.queueId) || [];
+        if (!list.some((row) => row.id === item.id)) list.push(item);
+        list.sort((a, b) => a.priority - b.priority || a.enqueuedAt - b.enqueuedAt);
+        waiting.set(item.queueId, list);
+      }
+      for (const reservation of rows) reservations.set(reservation.id, reservation);
+      for (const agent of agents.values()) agent.load = 0;
+      for (const reservation of rows) {
+        const agent = agents.get(reservation.agentId);
+        if (agent) agent.load += 1;
+      }
+      return { waiting: items.length, reservations: rows.length };
     },
     snapshot() {
       return {

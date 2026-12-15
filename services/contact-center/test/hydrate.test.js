@@ -25,13 +25,56 @@ test('queue and agent configuration survives a routing engine restart', async ()
   const snapshot = await store.loadConfigSnapshot();
   const second = createRoutingEngine();
   const restored = hydrateRouting({ routing: second, snapshot });
-  assert.deepEqual(restored, { queues: 1, agents: 1 });
+  assert.deepEqual(restored, {
+    queues: 1, agents: 1, waiting: 0, reservations: 0,
+  });
 
   const state = second.snapshot();
   assert.equal(state.queues[0].strategy, 'skill');
   assert.deepEqual(state.queues[0].requiredSkills, ['voice']);
   assert.equal(state.agents[0].capacity, 2);
   assert.equal(state.agents[0].status, 'available');
+});
+
+test('waiting items and reservations are restored after a restart', async () => {
+  const store = createMemoryStore();
+  const first = createRoutingEngine();
+  first.registerQueue({ id: QUEUE, tenantId: TENANT, channel: 'chat' });
+  first.upsertAgent({
+    id: AGENT, tenantId: TENANT, channels: ['chat'], capacity: 2, status: 'available',
+  });
+  await store.saveQueue(first.snapshot().queues[0]);
+  await store.saveAgent(first.snapshot().agents[0]);
+
+  const waiting = first.enqueue({ tenantId: TENANT, queueId: QUEUE, priority: 3 });
+  first.enqueue({ tenantId: TENANT, queueId: QUEUE, priority: 1 });
+  const reserved = first.dequeue(QUEUE);
+  await store.saveWaitingItem(waiting);
+  await store.saveReservation(reserved.reservation);
+
+  const snapshot = await store.loadRoutingSnapshot();
+  const second = createRoutingEngine();
+  const restored = hydrateRouting({ routing: second, snapshot: { ...(await store.loadConfigSnapshot()), ...snapshot } });
+  assert.equal(restored.waiting, 1);
+  assert.equal(restored.reservations, 1);
+  const state = second.snapshot();
+  assert.equal(state.queues[0].waiting, 1);
+  assert.equal(state.reservations.length, 1);
+  assert.equal(state.agents[0].load, 1);
+});
+
+test('closing a reservation removes it from the active snapshot', async () => {
+  const store = createMemoryStore();
+  await store.saveReservation({
+    id: '55555555-5555-5555-5555-555555555555', tenantId: TENANT,
+    itemId: '66666666-6666-6666-6666-666666666666', agentId: AGENT,
+    queueId: QUEUE, createdAt: 1,
+  });
+  assert.equal((await store.loadRoutingSnapshot()).reservations.length, 1);
+  await store.closeReservation({
+    tenantId: TENANT, reservationId: '55555555-5555-5555-5555-555555555555',
+  });
+  assert.equal((await store.loadRoutingSnapshot()).reservations.length, 0);
 });
 
 test('saving the same queue id updates instead of duplicating', async () => {
@@ -46,6 +89,8 @@ test('saving the same queue id updates instead of duplicating', async () => {
 test('an empty snapshot leaves the engine unchanged', () => {
   const routing = createRoutingEngine();
   const restored = hydrateRouting({ routing, snapshot: { queues: [], agents: [] } });
-  assert.deepEqual(restored, { queues: 0, agents: 0 });
+  assert.deepEqual(restored, {
+    queues: 0, agents: 0, waiting: 0, reservations: 0,
+  });
   assert.deepEqual(routing.snapshot().queues, []);
 });

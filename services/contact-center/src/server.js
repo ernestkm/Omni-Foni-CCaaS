@@ -176,20 +176,27 @@ export function createContactCenterServer({
     const item = routing.enqueue({
       ...body, tenantId: identity.tenantId, queueId: req.params.id,
     });
+    await store.saveWaitingItem?.(item);
     sendJson(res, 201, item);
   });
   router.post('/api/queues/:id/dequeue', async (req, res) => {
     const identity = await resolve(req);
     const result = routing.dequeue(req.params.id, { tenantId: identity.tenantId });
     if (!result) return sendJson(res, 204, {});
+    await store.removeWaitingItem?.({ tenantId: identity.tenantId, itemId: result.item.id });
+    await store.saveReservation?.(result.reservation);
     return sendJson(res, 200, result);
   });
   router.post('/api/reservations/:id/release', async (req, res) => {
     const identity = await resolve(req);
     const body = await readJson(req);
-    sendJson(res, 200, routing.release(req.params.id, body.reason, {
+    const released = routing.release(req.params.id, body.reason, {
       tenantId: identity.tenantId,
-    }));
+    });
+    await store.closeReservation?.({
+      tenantId: identity.tenantId, reservationId: req.params.id, status: 'released',
+    });
+    sendJson(res, 200, released);
   });
   router.post('/api/agents', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
@@ -280,9 +287,14 @@ export async function startContactCenter(options = {}) {
       logger,
     })
     : undefined;
-  if (store.loadConfigSnapshot) {
-    const snapshot = await store.loadConfigSnapshot();
-    const restored = hydrateRouting({ routing, snapshot });
+  if (store.loadConfigSnapshot || store.loadRoutingSnapshot) {
+    const [configSnapshot, runtimeSnapshot] = await Promise.all([
+      store.loadConfigSnapshot?.() || {},
+      store.loadRoutingSnapshot?.() || {},
+    ]);
+    const restored = hydrateRouting({
+      routing, snapshot: { ...configSnapshot, ...runtimeSnapshot },
+    });
     logger('info', 'contact_center.state_loaded', restored);
   }
   const app = createContactCenterServer({

@@ -5,9 +5,35 @@ export function createMemoryStore() {
   const audit = [];
   const queues = new Map();
   const agents = new Map();
+  const waitingItems = new Map();
+  const reservations = new Map();
   return {
     queues,
     agents,
+    waitingItems,
+    reservations,
+    async saveWaitingItem(item) {
+      waitingItems.set(item.id, item);
+      return item;
+    },
+    async removeWaitingItem({ tenantId, itemId }) {
+      const row = waitingItems.get(itemId);
+      if (row && row.tenantId === tenantId) waitingItems.delete(itemId);
+    },
+    async saveReservation(reservation) {
+      reservations.set(reservation.id, { ...reservation, status: 'active' });
+      return reservation;
+    },
+    async closeReservation({ tenantId, reservationId, status = 'released' }) {
+      const row = reservations.get(reservationId);
+      if (row && row.tenantId === tenantId) row.status = status;
+    },
+    async loadRoutingSnapshot() {
+      return {
+        waiting: [...waitingItems.values()],
+        reservations: [...reservations.values()].filter((row) => row.status === 'active'),
+      };
+    },
     async saveQueue(queue) {
       queues.set(queue.id, queue);
       return queue;
@@ -44,6 +70,63 @@ export function createMemoryStore() {
 export function createPostgresStore({ pool }) {
   if (!pool) throw new Error('pool is required');
   return {
+    async saveWaitingItem(item) {
+      return withTenant(pool, item.tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO cc_waiting_items
+             (id, tenant_id, queue_id, channel, priority, skills, required_skills,
+              enqueued_at, sla_due_at, attempts, contact_ref, callback_allowed, sla_breached)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+           ON CONFLICT (id) DO UPDATE
+             SET priority = EXCLUDED.priority,
+                 attempts = EXCLUDED.attempts,
+                 sla_breached = EXCLUDED.sla_breached
+           RETURNING *`,
+          [
+            item.id, item.tenantId, item.queueId, item.channel, item.priority,
+            item.skills || [], item.requiredSkills || [], item.enqueuedAt,
+            item.slaDueAt, item.attempts || 0, item.contactRef || null,
+            Boolean(item.callbackAllowed), Boolean(item.slaBreached),
+          ],
+        );
+        return rows[0];
+      });
+    },
+    async removeWaitingItem({ tenantId, itemId }) {
+      return withTenant(pool, tenantId, async (client) => {
+        await client.query(
+          'DELETE FROM cc_waiting_items WHERE tenant_id = $1 AND id = $2',
+          [tenantId, itemId],
+        );
+      });
+    },
+    async saveReservation(reservation) {
+      return withTenant(pool, reservation.tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO cc_reservations (id, tenant_id, item_id, agent_id, queue_id, created_at, status)
+           VALUES ($1,$2,$3,$4,$5,$6,'active')
+           ON CONFLICT (id) DO UPDATE SET status = 'active'
+           RETURNING *`,
+          [
+            reservation.id, reservation.tenantId, reservation.itemId,
+            reservation.agentId, reservation.queueId, reservation.createdAt,
+          ],
+        );
+        return rows[0];
+      });
+    },
+    async closeReservation({ tenantId, reservationId, status = 'released' }) {
+      return withTenant(pool, tenantId, async (client) => {
+        await client.query(
+          'UPDATE cc_reservations SET status = $3 WHERE tenant_id = $1 AND id = $2',
+          [tenantId, reservationId, status],
+        );
+      });
+    },
+    async loadRoutingSnapshot() {
+      const { rows } = await pool.query('SELECT cc_routing_snapshot() AS snapshot');
+      return rows[0]?.snapshot || { waiting: [], reservations: [] };
+    },
     async saveQueue(queue) {
       return withTenant(pool, queue.tenantId, async (client) => {
         const { rows } = await client.query(

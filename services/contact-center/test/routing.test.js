@@ -70,6 +70,14 @@ test('priority order is respected across waiting items', () => {
   assert.notEqual(result.item.id, low.id);
 });
 
+test('an unmatchable item does not block a later routable item', () => {
+  const { engine } = setup();
+  engine.enqueue({ tenantId: TENANT, queueId: QUEUE, channel: 'email', priority: 1 });
+  const routable = engine.enqueue({ tenantId: TENANT, queueId: QUEUE, channel: 'voice', priority: 5 });
+  const result = engine.dequeue(QUEUE);
+  assert.equal(result.item.id, routable.id);
+});
+
 test('round robin alternates agents with spare capacity', () => {
   let clock = 0;
   const engine = createRoutingEngine({ now: () => clock });

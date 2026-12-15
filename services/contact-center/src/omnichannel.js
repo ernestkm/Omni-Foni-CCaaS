@@ -78,6 +78,7 @@ export function createIngest({
         contactRef: message.from,
         callbackAllowed: message.channel === 'voice' || message.channel === 'sms',
       });
+      await store?.saveWaitingItem?.(queueItem);
       return { duplicate: false, id: message.id, queueItem };
     },
   };

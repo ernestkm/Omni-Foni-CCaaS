@@ -35,5 +35,35 @@ export function hydrateRouting({ routing, snapshot } = {}) {
     agents += 1;
   }
 
-  return { queues, agents };
+  const waiting = (snapshot?.waiting || []).map((row) => ({
+    id: row.id,
+    tenantId: pick(row, 'tenant_id', 'tenantId'),
+    queueId: pick(row, 'queue_id', 'queueId'),
+    channel: row.channel,
+    priority: row.priority,
+    skills: row.skills || [],
+    requiredSkills: pick(row, 'required_skills', 'requiredSkills') || [],
+    enqueuedAt: Number(pick(row, 'enqueued_at', 'enqueuedAt')),
+    slaDueAt: Number(pick(row, 'sla_due_at', 'slaDueAt')),
+    attempts: Number(row.attempts) || 0,
+    contactRef: pick(row, 'contact_ref', 'contactRef'),
+    callbackAllowed: Boolean(pick(row, 'callback_allowed', 'callbackAllowed')),
+    slaBreached: Boolean(pick(row, 'sla_breached', 'slaBreached')),
+  }));
+  const reservations = (snapshot?.reservations || []).map((row) => ({
+    id: row.id,
+    tenantId: pick(row, 'tenant_id', 'tenantId'),
+    itemId: pick(row, 'item_id', 'itemId'),
+    agentId: pick(row, 'agent_id', 'agentId'),
+    queueId: pick(row, 'queue_id', 'queueId'),
+    createdAt: Number(pick(row, 'created_at', 'createdAt')),
+    status: row.status || 'active',
+  }));
+  const runtime = routing.restore
+    ? routing.restore({ waiting, reservations })
+    : { waiting: 0, reservations: 0 };
+
+  return {
+    queues, agents, waiting: runtime.waiting, reservations: runtime.reservations,
+  };
 }
