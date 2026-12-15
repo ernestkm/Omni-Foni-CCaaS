@@ -4,8 +4,8 @@ export { hydrateRouting } from './hydrate.js';
 export { createWallboard } from './wallboard.js';
 export { createMemoryStore, createPostgresStore } from './store.js';
 export {
-  CHANNELS, assertWebhookSignature, createIngest, createSignature, normalizeMessage,
-  sanitizeMetadata,
+  CHANNELS, assertWebhookSignature, buildOutboundReply, createIngest, createSignature,
+  normalizeMessage, sanitizeMetadata,
 } from './omnichannel.js';
 export { SUPERVISOR_ACTIONS, buildSupervisorCommand, createSupervisor } from './supervisor.js';
 export { assertAllowedWebhook, createWebhookDispatcher, signPayload } from './webhooks.js';

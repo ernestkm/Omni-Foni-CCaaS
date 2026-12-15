@@ -48,6 +48,11 @@ export function createMemoryStore() {
     async findMessage({ tenantId, channel, externalId }) {
       return messages.get(`${tenantId}:${channel}:${externalId}`) || null;
     },
+    async getMessage({ tenantId, id }) {
+      return [...messages.values()].find((message) => (
+        message.tenantId === tenantId && message.id === id
+      )) || null;
+    },
     async saveMessage(message) {
       const key = `${message.tenantId}:${message.channel}:${message.externalId}`;
       if (messages.has(key)) return { duplicate: true, id: messages.get(key).id };
@@ -184,7 +189,7 @@ export function createPostgresStore({ pool }) {
     async findMessage({ tenantId, channel, externalId }) {
       return withTenant(pool, tenantId, async (client) => {
         const { rows } = await client.query(
-          'SELECT id, tenant_id, channel, external_id, contact_ref, body, received_at FROM cc_messages WHERE tenant_id = $1 AND channel = $2 AND external_id = $3',
+          'SELECT id, tenant_id, channel, external_id, contact_ref, body, received_at, direction, delivery_status FROM cc_messages WHERE tenant_id = $1 AND channel = $2 AND external_id = $3',
           [tenantId, channel, externalId],
         );
         return rows[0] || null;
@@ -193,13 +198,16 @@ export function createPostgresStore({ pool }) {
     async saveMessage(message) {
       return withTenant(pool, message.tenantId, async (client) => {
         const { rows } = await client.query(
-          `INSERT INTO cc_messages (id, tenant_id, channel, external_id, contact_ref, body, received_at, metadata)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+          `INSERT INTO cc_messages
+             (id, tenant_id, channel, external_id, contact_ref, body, received_at, metadata,
+              direction, delivery_status)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
            ON CONFLICT (tenant_id, channel, external_id) DO NOTHING
            RETURNING id`,
           [
             message.id, message.tenantId, message.channel, message.externalId,
             message.from, message.text, message.receivedAt, message.metadata,
+            message.direction || 'inbound', message.deliveryStatus || 'received',
           ],
         );
         if (rows[0]) return { duplicate: false, id: rows[0].id };
@@ -208,6 +216,17 @@ export function createPostgresStore({ pool }) {
           [message.tenantId, message.channel, message.externalId],
         );
         return { duplicate: true, id: existing.rows[0]?.id };
+      });
+    },
+    async getMessage({ tenantId, id }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT id, tenant_id, channel, external_id, contact_ref, body, received_at,
+                  direction, delivery_status
+             FROM cc_messages WHERE tenant_id = $1 AND id = $2`,
+          [tenantId, id],
+        );
+        return rows[0] || null;
       });
     },
     async appendAudit(record) {

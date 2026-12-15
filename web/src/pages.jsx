@@ -628,6 +628,101 @@ function RecordingPlayer({ callId }) {
   return <Button size="sm" kind="ghost" onClick={load}>Play</Button>;
 }
 
+export function MessagesPage() {
+  const [messages, setMessages] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    try {
+      const result = await api('/platform/api/messages');
+      setMessages(result.messages || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function sendReply() {
+    if (!selected || !reply.trim()) return;
+    setSending(true);
+    try {
+      await api(`/platform/api/messages/${selected.id}/reply`, {
+        method: 'POST', body: { text: reply },
+      });
+      setReply('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="split">
+      <section className="panel">
+        <div className="row">
+          <h2>Unified inbox</h2>
+          <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+        </div>
+        <ErrorNote error={error} onClose={() => setError('')} />
+        {messages.map((message) => (
+          <button
+            type="button"
+            key={message.id}
+            className={`list-item ${selected?.id === message.id ? 'active' : ''}`}
+            onClick={() => setSelected(message)}
+          >
+            <Tag type={message.direction === 'outbound' ? 'green' : 'blue'}>{message.channel}</Tag>
+            <span>{message.contactRef || 'unknown'}</span>
+            <span className="muted">{(message.body || '').slice(0, 60)}</span>
+          </button>
+        ))}
+        {messages.length === 0 ? <p className="muted">No messages ingested yet.</p> : null}
+      </section>
+      <section className="panel">
+        <h2>Message</h2>
+        {selected ? (
+          <Tile className="approval">
+            <div className="row">
+              <Tag type="blue">{selected.channel}</Tag>
+              <span className="muted">{selected.receivedAt}</span>
+            </div>
+            <p><strong>{selected.contactRef}</strong></p>
+            <p>{selected.body}</p>
+            <div className="row">
+              <Tag type={selected.direction === 'outbound' ? 'green' : 'blue'}>
+                {selected.direction || 'inbound'}
+              </Tag>
+              <Tag type="gray">{selected.deliveryStatus || 'received'}</Tag>
+              <code>{selected.externalId}</code>
+            </div>
+            {selected.direction !== 'outbound' ? (
+              <>
+                <TextArea
+                  id="reply-text"
+                  labelText="Reply"
+                  rows={3}
+                  value={reply}
+                  onChange={(event) => setReply(event.target.value)}
+                />
+                <Button size="sm" onClick={sendReply} disabled={sending || !reply.trim()}>
+                  {sending ? 'Queueing' : 'Queue reply'}
+                </Button>
+              </>
+            ) : null}
+          </Tile>
+        ) : <p className="muted">Select a message.</p>}
+      </section>
+    </div>
+  );
+}
+
 export function CallHistoryPage() {
   const [cdrs, setCdrs] = useState([]);
   const [error, setError] = useState('');

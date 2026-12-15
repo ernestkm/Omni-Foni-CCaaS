@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRoutingEngine } from '../src/routing.js';
 import {
-  createIngest, createSignature, normalizeMessage, assertWebhookSignature,
+  createIngest, createSignature, normalizeMessage, assertWebhookSignature, buildOutboundReply,
 } from '../src/omnichannel.js';
 import { createSupervisor, buildSupervisorCommand } from '../src/supervisor.js';
 import { createWebhookDispatcher, assertAllowedWebhook } from '../src/webhooks.js';
@@ -53,6 +53,23 @@ test('ingest deduplicates by tenant, channel, and external id', async () => {
   const another = createIngest({ routing: engine, store });
   const third = await another.ingest(payload, { queueId: QUEUE });
   assert.equal(third.duplicate, true);
+});
+
+test('outbound replies inherit tenant and channel and start queued', () => {
+  const original = { tenantId: TENANT, channel: 'whatsapp', externalId: 'wamid-1' };
+  const reply = buildOutboundReply(original, 'hello there', {
+    now: () => 1000,
+    generateId: () => '77777777-7777-7777-7777-777777777777',
+  });
+  assert.equal(reply.tenantId, TENANT);
+  assert.equal(reply.channel, 'whatsapp');
+  assert.equal(reply.text, 'hello there');
+  assert.equal(reply.direction, 'outbound');
+  assert.equal(reply.deliveryStatus, 'queued');
+  assert.equal(reply.externalId, 'out-77777777-7777-7777-7777-777777777777');
+  assert.equal(reply.metadata.replyTo, 'wamid-1');
+  assert.throws(() => buildOutboundReply(original, ''), /text/);
+  assert.throws(() => buildOutboundReply(null, 'hello'), /not found/);
 });
 
 test('webhook signatures are bound to timestamp and body', () => {

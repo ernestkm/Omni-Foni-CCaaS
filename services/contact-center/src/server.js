@@ -8,7 +8,7 @@ import { loadConfig } from './config.js';
 import { createRoutingEngine } from './routing.js';
 import { createWallboard } from './wallboard.js';
 import { createMemoryStore, createPostgresStore } from './store.js';
-import { createIngest, assertWebhookSignature } from './omnichannel.js';
+import { createIngest, assertWebhookSignature, buildOutboundReply } from './omnichannel.js';
 import { createSupervisor } from './supervisor.js';
 import { createWebhookDispatcher } from './webhooks.js';
 import { createVoiceGatewayClient } from './voice-client.js';
@@ -116,6 +116,41 @@ export function createContactCenterServer({
     const callbacks = routing.snapshot().callbacks
       .filter((callback) => callback.tenantId === identity.tenantId);
     sendJson(res, 200, { callbacks });
+  });
+  router.get('/api/messages', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const rows = await store.listMessages(identity.tenantId);
+    sendJson(res, 200, {
+      messages: rows.map((row) => ({
+        id: row.id,
+        channel: row.channel,
+        externalId: row.externalId ?? row.external_id,
+        contactRef: row.from ?? row.contact_ref,
+        body: row.text ?? row.body,
+        receivedAt: row.receivedAt ?? row.received_at,
+        direction: row.direction ?? 'inbound',
+        deliveryStatus: row.deliveryStatus ?? row.delivery_status ?? 'received',
+      })),
+    });
+  });
+  router.post('/api/messages/:id/reply', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const body = await readJson(req);
+    const original = await store.getMessage({ tenantId: identity.tenantId, id: req.params.id });
+    if (!original) throw new ValidationError('message not found', 404);
+    const reply = buildOutboundReply(original, body.text);
+    await store.saveMessage(reply);
+    sendJson(res, 201, {
+      message: {
+        id: reply.id,
+        channel: reply.channel,
+        externalId: reply.externalId,
+        body: reply.text,
+        direction: reply.direction,
+        deliveryStatus: reply.deliveryStatus,
+        receivedAt: reply.receivedAt,
+      },
+    });
   });
   router.get('/api/queues', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);

@@ -6,8 +6,8 @@ import {
   getClaims, getToken, handleRedirect, signIn, signOut,
 } from './auth.js';
 import {
-  AiConsolePage, ApprovalsPage, CallHistoryPage, InboxPage, KnowledgePage, PbxPage,
-  PostCallPage, QueuesPage, SoftphonePage, WallboardPage,
+  AiConsolePage, ApprovalsPage, CallHistoryPage, InboxPage, KnowledgePage, MessagesPage,
+  PbxPage, PostCallPage, QueuesPage, SoftphonePage, WallboardPage,
 } from './pages.jsx';
 
 const WORKSPACES = [
@@ -16,6 +16,7 @@ const WORKSPACES = [
     label: 'Agent',
     pages: [
       ['inbox', 'Inbox'],
+      ['messages', 'Messages'],
       ['softphone', 'Softphone'],
       ['history', 'Call History'],
       ['wallboard', 'Wallboard'],
@@ -46,6 +47,7 @@ const ALL_PAGES = WORKSPACES.flatMap((workspace) => workspace.pages);
 function Page({ id }) {
   switch (id) {
     case 'inbox': return <InboxPage />;
+    case 'messages': return <MessagesPage />;
     case 'softphone': return <SoftphonePage />;
     case 'history': return <CallHistoryPage />;
     case 'wallboard': return <WallboardPage />;

@@ -40,6 +40,26 @@ export function normalizeMessage(payload = {}) {
   };
 }
 
+export function buildOutboundReply(original, text, {
+  now = Date.now, generateId = randomUUID,
+} = {}) {
+  if (!original) throw new ValidationError('message not found', 404);
+  const body = requireString(String(text ?? ''), 'text', { min: 1, max: 8000 });
+  const id = generateId();
+  return {
+    id,
+    tenantId: original.tenantId ?? original.tenant_id,
+    channel: original.channel,
+    externalId: `out-${id}`,
+    from: 'agent',
+    text: body,
+    receivedAt: new Date(now()).toISOString(),
+    direction: 'outbound',
+    deliveryStatus: 'queued',
+    metadata: { replyTo: original.externalId ?? original.external_id },
+  };
+}
+
 export function createIngest({
   routing, store, now = Date.now, maxDedupe = 10_000,
 } = {}) {

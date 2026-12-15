@@ -127,6 +127,8 @@ CREATE TABLE IF NOT EXISTS cc_messages (
   body text NOT NULL DEFAULT '',
   received_at timestamptz NOT NULL,
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  direction text NOT NULL DEFAULT 'inbound' CHECK (direction IN ('inbound','outbound')),
+  delivery_status text NOT NULL DEFAULT 'received' CHECK (delivery_status IN ('received','queued','sent','failed')),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, channel, external_id)
 );
