@@ -2,7 +2,7 @@ name: omni-observability
 
 services:
   prometheus:
-    image: prom/prometheus:v3.17.0
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     network_mode: host
     security_opt:
       - no-new-privileges:true
@@ -19,7 +19,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:13.3.3
+    image: grafana/grafana:13.3.3@sha256:0446304a3080a17bd1a795e37471547791d04ca3a72f40279013202e04a61e64
     security_opt:
       - no-new-privileges:true
     pids_limit: 256

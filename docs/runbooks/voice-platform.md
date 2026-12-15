@@ -298,8 +298,9 @@ newer schema.
   capabilities dropped, `no-new-privileges`, a PID limit, and `runc` by default.
   Set `CONTAINER_RUNTIME=runsc` to use gVisor where it is installed. Stateful
   services stay on `runc`.
-- `scripts/check-image-pins.sh` fails on mutable `:latest` tags. Digest pinning
-  of the remaining images is tracked as a follow-up.
+- `scripts/check-image-pins.sh` fails on mutable `:latest` tags. Compose images
+  are pinned by digest. Images supplied through environment variables must be
+  pinned in the environment file too.
 - Re-verify component licenses before a release. n8n is not OSI FOSS.
 - Check TLS renewal and the nginx configuration after every change.
 

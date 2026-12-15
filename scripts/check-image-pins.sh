@@ -13,6 +13,7 @@ fi
 pinned=0
 unpinned=0
 floating=0
+envManaged=0
 while IFS= read -r line; do
   file=${line%%:*}
   rest=${line#*:}
@@ -21,6 +22,9 @@ while IFS= read -r line; do
   image=$(printf '%s' "$content" | sed -nE 's/^[[:space:]]*image:[[:space:]]*//p')
   [ -n "$image" ] || continue
   case "$image" in
+    '${'*)
+      envManaged=$((envManaged + 1))
+      ;;
     *:latest|*:latest@*)
       echo "FLOATING $file:$lineno $image"
       floating=$((floating + 1))
@@ -35,7 +39,7 @@ while IFS= read -r line; do
   esac
 done < <(grep -nE '^[[:space:]]*image:' $files 2>/dev/null || true)
 
-echo "image check: pinned=$pinned unpinned=$unpinned floating=$floating (set VERBOSE=1 to list unpinned)"
+echo "image check: pinned=$pinned env-managed=$envManaged unpinned=$unpinned floating=$floating (set VERBOSE=1 to list unpinned)"
 if [ "$floating" -gt 0 ]; then
   echo 'mutable :latest image tags are not allowed' >&2
   exit 1
