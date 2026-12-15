@@ -1,5 +1,6 @@
 -- Omn-Foni-CCaaS thin-core schema. Dev/test only credentials.
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS vector;
 
 DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_user') THEN
@@ -115,3 +116,89 @@ GRANT SELECT, INSERT ON audit_events TO app_user;
 REVOKE UPDATE, DELETE ON audit_events FROM app_user;
 GRANT DELETE ON api_tokens TO app_user;
 GRANT EXECUTE ON FUNCTION resolve_token(text) TO app_user;
+
+-- Contact-center persistence (mirrors db/migrations/003_contact_center.sql).
+CREATE TABLE IF NOT EXISTS cc_messages (
+  id uuid PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants(id),
+  channel text NOT NULL CHECK (channel IN ('whatsapp','sms','chat','email','voice')),
+  external_id text NOT NULL,
+  contact_ref text,
+  body text NOT NULL DEFAULT '',
+  received_at timestamptz NOT NULL,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, channel, external_id)
+);
+
+ALTER TABLE cc_messages ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON cc_messages;
+CREATE POLICY tenant_isolation ON cc_messages
+  USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
+  WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
+CREATE INDEX IF NOT EXISTS cc_messages_tenant_received_idx ON cc_messages (tenant_id, received_at DESC);
+GRANT SELECT, INSERT ON cc_messages TO app_user;
+
+CREATE TABLE IF NOT EXISTS cc_audit (
+  seq bigserial PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants(id),
+  actor text NOT NULL,
+  action text NOT NULL,
+  target text,
+  reason text,
+  decision text NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE cc_audit ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON cc_audit;
+CREATE POLICY tenant_isolation ON cc_audit
+  USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
+  WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
+CREATE INDEX IF NOT EXISTS cc_audit_tenant_seq_idx ON cc_audit (tenant_id, seq DESC);
+GRANT SELECT, INSERT ON cc_audit TO app_user;
+GRANT USAGE, SELECT ON SEQUENCE cc_audit_seq_seq TO app_user;
+REVOKE UPDATE, DELETE ON cc_audit FROM app_user;
+
+-- Agentic AI persistence (mirrors db/migrations/004_agentic_ai.sql).
+CREATE TABLE IF NOT EXISTS ai_knowledge_chunks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tenant_id uuid NOT NULL REFERENCES tenants(id),
+  document_id uuid NOT NULL,
+  chunk_index integer NOT NULL CHECK (chunk_index >= 0),
+  content text NOT NULL,
+  embedding vector(768) NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tenant_id, document_id, chunk_index)
+);
+
+ALTER TABLE ai_knowledge_chunks ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON ai_knowledge_chunks;
+CREATE POLICY tenant_isolation ON ai_knowledge_chunks
+  USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
+  WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
+CREATE INDEX IF NOT EXISTS ai_knowledge_chunks_tenant_idx ON ai_knowledge_chunks (tenant_id);
+CREATE INDEX IF NOT EXISTS ai_knowledge_chunks_embedding_idx ON ai_knowledge_chunks USING hnsw (embedding vector_cosine_ops);
+GRANT SELECT, INSERT, UPDATE ON ai_knowledge_chunks TO app_user;
+
+CREATE TABLE IF NOT EXISTS ai_audit_chain (
+  seq bigserial PRIMARY KEY,
+  tenant_id uuid NOT NULL REFERENCES tenants(id),
+  actor text,
+  action text NOT NULL,
+  decision text NOT NULL,
+  prev_hash char(64) NOT NULL,
+  entry_hash char(64) NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE ai_audit_chain ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant_isolation ON ai_audit_chain;
+CREATE POLICY tenant_isolation ON ai_audit_chain
+  USING (tenant_id = current_setting('app.tenant_id', true)::uuid)
+  WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
+GRANT SELECT, INSERT ON ai_audit_chain TO app_user;
+GRANT USAGE, SELECT ON SEQUENCE ai_audit_chain_seq_seq TO app_user;
+REVOKE UPDATE, DELETE ON ai_audit_chain FROM app_user;

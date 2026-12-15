@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "engines": { "node": ">=22" },
+  "workspaces": [
+    "packages/*",
+    "services/*"
+  ],
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
@@ -11,7 +15,11 @@
     "db:up": "docker compose up -d postgres keycloak",
     "services:up": "docker compose up -d postgres keycloak",
     "db:reset": "node scripts/db-reset.js",
-    "test": "node scripts/db-reset.js && node --test --test-concurrency=1 test/*.test.js"
+    "test": "node scripts/db-reset.js && node --test --test-concurrency=1 test/*.test.js",
+    "test:platform": "node --test --test-concurrency=1 packages/*/test/*.test.js services/*/test/*.test.js",
+    "voice:up": "docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice up -d",
+    "voice:down": "docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice down",
+    "voice:logs": "docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice logs -f"
   },
   "dependencies": { "jose": "^6.2.18", "pg": "^8.13.1" }
 }

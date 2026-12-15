@@ -1,0 +1,15 @@
+{
+  "name": "@omni/contact-center",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@omni/shared": "*",
+    "pg": "^8.13.1"
+  }
+}

@@ -81,6 +81,9 @@ development/test database before running the node:test suite.
 
 ## Production deployment
 
+The Phase 0 deployment is served at **https://ofapp.hostedservices.cloud**
+(Cloudflare edge, host nginx, loopback Docker services).
+
 See `docs/production.md` for the production runbook, including DNS, TLS,
 the container stack, and rollback procedures.
 
@@ -95,6 +98,34 @@ the container stack, and rollback procedures.
 - `scripts/db-reset.js` destructive development/test reset.
 - `public/index.html` web-chat widget and agent inbox.
 - `test/` node:test suite including isolation tests.
+
+## Voice, contact center, and agentic platform
+
+This repository also contains the platform services that sit beside FreeSWITCH,
+FusionPBX, Keycloak, and VoiceStudio:
+
+- `services/voice-studio-adapter`: local TTS/STT boundary with SoX conversion,
+  caching, and circuit breakers.
+- `services/voice-gateway`: FreeSWITCH ESL and WebSocket media bridge with VAD,
+  barge-in, PCI masking, call control, and latency telemetry.
+- `services/contact-center`: skill-based queues, SLA tracking, supervisor
+  actions, wallboard SSE, omnichannel ingestion, and CRM webhooks.
+- `services/agentic`: RAG over pgvector, closed-schema tool calls, approval
+  gates, prompt-injection controls, and hash-chained audit.
+- `packages/shared`: configuration, structured logging, tenant context, OIDC,
+  HTTP helpers, and database scoping.
+
+Design: `docs/architecture/system-architecture.md`, `flows.md`,
+`security-model.md`. Operations: `docs/runbooks/voice-platform.md`.
+
+```sh
+npm install
+npm run test:platform
+docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice up -d
+```
+
+Node-RED is the default workflow engine. n8n is optional and is not OSI-approved
+FOSS; see `docs/adr/0002-workflow-engine-license.md`.
 
 ## Copyright
 

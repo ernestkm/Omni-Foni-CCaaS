@@ -1,0 +1,117 @@
+{
+  "name": "Omni Agentic Post-Call",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "omni/agentic",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "7a1f0c10-0000-4000-8000-000000000001",
+      "name": "Agentic webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-420, 0],
+      "webhookId": "omni-agentic"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json;\nconst required = ['v', 'id', 'type', 'tenantId'];\nfor (const key of required) {\n  if (body[key] === undefined || body[key] === '') throw new Error(`missing ${key}`);\n}\nif (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.tenantId)) {\n  throw new Error('tenantId must be a UUID');\n}\nreturn [{ json: { ...body, approvalCount: Number(body.approvalCount || 0) } }];"
+      },
+      "id": "7a1f0c10-0000-4000-8000-000000000002",
+      "name": "Validate envelope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-180, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "cond-approval",
+              "leftValue": "={{ $json.approvalCount }}",
+              "rightValue": 0,
+              "operator": { "type": "number", "operation": "gt" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7a1f0c10-0000-4000-8000-000000000003",
+      "name": "Needs approval",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [80, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://agentic:18101/api/agentic/approvals",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-omni-context", "value": "={{ $env.OMNI_CONTEXT_TOKEN }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tenantId: $json.tenantId, id: $json.id, type: $json.type }) }}",
+        "options": { "timeout": 5000 }
+      },
+      "id": "7a1f0c10-0000-4000-8000-000000000004",
+      "name": "Notify approver",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [360, -120]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://contact-center:18100/api/callbacks",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-omni-context", "value": "={{ $env.OMNI_CONTEXT_TOKEN }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ tenantId: $json.tenantId, source: $json.id }) }}",
+        "options": { "timeout": 5000 }
+      },
+      "id": "7a1f0c10-0000-4000-8000-000000000005",
+      "name": "Schedule callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [360, 120]
+    },
+    {
+      "parameters": {},
+      "id": "7a1f0c10-0000-4000-8000-000000000006",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [620, 0]
+    }
+  ],
+  "connections": {
+    "Agentic webhook": { "main": [[{ "node": "Validate envelope", "type": "main", "index": 0 }]] },
+    "Validate envelope": { "main": [[{ "node": "Needs approval", "type": "main", "index": 0 }]] },
+    "Needs approval": {
+      "main": [
+        [{ "node": "Notify approver", "type": "main", "index": 0 }],
+        [{ "node": "Schedule callback", "type": "main", "index": 0 }]
+      ]
+    },
+    "Notify approver": { "main": [[{ "node": "Done", "type": "main", "index": 0 }]] },
+    "Schedule callback": { "main": [[{ "node": "Done", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "meta": { "templateCredsSetupCompleted": false },
+  "tags": []
+}

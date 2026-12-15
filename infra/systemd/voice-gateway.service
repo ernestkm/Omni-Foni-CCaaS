@@ -1,0 +1,36 @@
+[Unit]
+Description=Omni voice gateway (FreeSWITCH media and conversational AI)
+After=network-online.target freeswitch.service
+Wants=network-online.target
+Requires=freeswitch.service
+
+[Service]
+Type=simple
+User=omni
+Group=omni
+WorkingDirectory=/opt/omni
+EnvironmentFile=/etc/omni/voice-platform.env
+ExecStart=/usr/bin/node /opt/omni/services/voice-gateway/src/server.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillSignal=SIGTERM
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+MemoryMax=1G
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

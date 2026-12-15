@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -49,13 +49,13 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env.production}
       AGENT_PASSWORD: ${AGENT_PASSWORD:?set AGENT_PASSWORD in .env.production}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env.production}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://ofcf.hostedservices.cloud}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://ofapp.hostedservices.cloud}
       REALM_TEMPLATE: /opt/keycloak/bin/realm-prod.json.template
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD in .env.production}
-      KC_HOSTNAME: ${PUBLIC_BASE_URL:-https://ofcf.hostedservices.cloud}
+      KC_HOSTNAME: ${PUBLIC_BASE_URL:-https://ofapp.hostedservices.cloud}
       KC_HOSTNAME_PATH: /auth
       KC_HTTP_RELATIVE_PATH: /auth
       KC_HTTP_ENABLED: "true"
@@ -79,11 +79,11 @@ services:
       NODE_ENV: production
       PORT: "8080"
       DATABASE_URL: postgres://app_user:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env.production}@postgres:5432/${POSTGRES_DB:-ccaas}
-      KEYCLOAK_ISSUER: ${PUBLIC_BASE_URL:-https://ofcf.hostedservices.cloud}/auth/realms/ccaas
+      KEYCLOAK_ISSUER: ${PUBLIC_BASE_URL:-https://ofapp.hostedservices.cloud}/auth/realms/ccaas
       KEYCLOAK_JWKS_URL: http://keycloak:8080/auth/realms/ccaas/protocol/openid-connect/certs
-      KEYCLOAK_TOKEN_URL: ${PUBLIC_BASE_URL:-https://ofcf.hostedservices.cloud}/auth/realms/ccaas/protocol/openid-connect/token
+      KEYCLOAK_TOKEN_URL: ${PUBLIC_BASE_URL:-https://ofapp.hostedservices.cloud}/auth/realms/ccaas/protocol/openid-connect/token
       KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-ccaas-spa}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://ofcf.hostedservices.cloud}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://ofapp.hostedservices.cloud}
       TRUST_PROXY: ${TRUST_PROXY:-true}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
     ports:

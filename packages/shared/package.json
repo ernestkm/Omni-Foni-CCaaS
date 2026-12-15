@@ -1,0 +1,16 @@
+{
+  "name": "@omni/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "jose": "^6.2.18",
+    "pg": "^8.13.1"
+  }
+}

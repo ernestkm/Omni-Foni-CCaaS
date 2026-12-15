@@ -18,7 +18,7 @@ function productionEnv() {
     KEYCLOAK_ISSUER: 'https://auth.example.test/realms/ccaas',
     KEYCLOAK_JWKS_URL: 'https://auth.example.test/realms/ccaas/protocol/openid-connect/certs',
     KEYCLOAK_AUDIENCE: 'ccaas-spa',
-    PUBLIC_BASE_URL: 'https://ofcf.hostedservices.cloud',
+    PUBLIC_BASE_URL: 'https://ofapp.hostedservices.cloud',
   };
 }
 
@@ -52,7 +52,7 @@ test('production config enables proxy trust and production rate limits', () => {
   const config = loadConfig(productionEnv());
   assert.equal(config.isProduction, true);
   assert.equal(config.trustProxy, true);
-  assert.equal(config.publicBaseUrl, 'https://ofcf.hostedservices.cloud');
+  assert.equal(config.publicBaseUrl, 'https://ofapp.hostedservices.cloud');
   assert.equal(config.rateLimits.enabled, true);
   assert.equal(config.rateLimits.max, 120);
   assert.equal(config.rateLimits.widgetMax, 30);

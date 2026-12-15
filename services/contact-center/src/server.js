@@ -1,0 +1,228 @@
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import {
+  ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
+  createPool, createRouter, createTenantResolver, readJson, sendError, sendJson,
+} from '@omni/shared';
+import { loadConfig } from './config.js';
+import { createRoutingEngine } from './routing.js';
+import { createWallboard } from './wallboard.js';
+import { createMemoryStore, createPostgresStore } from './store.js';
+import { createIngest, assertWebhookSignature } from './omnichannel.js';
+import { createSupervisor } from './supervisor.js';
+import { createWebhookDispatcher } from './webhooks.js';
+
+function readRaw(req, limit = 1_000_000) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new ValidationError('body too large', 413));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      let json;
+      try {
+        json = raw ? JSON.parse(raw) : {};
+      } catch {
+        reject(new ValidationError('invalid JSON'));
+        return;
+      }
+      resolve({ raw, json });
+    });
+    req.on('error', reject);
+  });
+}
+
+export function createContactCenterServer({
+  config = loadConfig(),
+  logger = createLogger({ service: 'contact-center', level: config.logLevel }),
+  metrics = createMetrics(),
+  routing = createRoutingEngine(),
+  wallboard = createWallboard({ routing }),
+  store = createMemoryStore(),
+  ingest = createIngest({ routing, store }),
+  resolver,
+  dispatchWebhook,
+  supervisorFactory,
+} = {}) {
+  const signer = createContextSigner(config.contextSecret);
+  const verifier = config.oidc?.issuer && config.oidc?.jwksUrl
+    ? createOidcVerifier(config.oidc) : null;
+  const resolve = resolver || createTenantResolver({ signer, verifier });
+  const router = createRouter();
+  const unsubscribe = routing.on((event) => wallboard.publish(event));
+
+  async function sendSupervisorCommand({ command, tenantId, actor }) {
+    if (!config.supervisorCommandUrl) {
+      throw new ValidationError('supervisor call control is not configured', 503);
+    }
+    const contextToken = signer.issue({ tenantId, subject: actor, roles: ['supervisor'] });
+    const res = await fetch(config.supervisorCommandUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-omni-context': contextToken },
+      body: JSON.stringify({ command }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new ValidationError('supervisor command failed', 502);
+    return res.json();
+  }
+
+  const makeSupervisor = supervisorFactory || ((identity) => createSupervisor({
+    callControl: {
+      execute: (command) => sendSupervisorCommand({
+        command, tenantId: identity.tenantId, actor: identity.subject,
+      }),
+    },
+    audit: (record) => store.appendAudit(record),
+    authorize: (actor, tenantId, permission) => (
+      identity.tenantId === tenantId
+      && (identity.roles.includes('admin')
+        || (permission === 'supervisor' && identity.roles.includes('supervisor'))
+        || (permission === 'supervisor.barge' && identity.roles.includes('supervisor'))))
+    ,
+  }));
+
+  router.get('/healthz', async (req, res) => {
+    sendJson(res, 200, { ok: true, service: 'contact-center' });
+  });
+  router.get('/metrics', async (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/plain; version=0.0.4' });
+    res.end(`${wallboard.metricsText()}${metrics.render()}`);
+  });
+  router.get('/wallboard/stream', async (req, res) => wallboard.subscribe(res));
+  router.get('/wallboard/snapshot', async (req, res) => sendJson(res, 200, wallboard.snapshot()));
+  router.get('/api/callbacks', async (req, res) => {
+    const identity = await resolve(req);
+    const callbacks = routing.snapshot().callbacks
+      .filter((callback) => callback.tenantId === identity.tenantId);
+    sendJson(res, 200, { callbacks });
+  });
+  router.post('/api/queues', async (req, res) => {
+    const identity = await resolve(req);
+    const body = await readJson(req);
+    const queue = routing.registerQueue({ ...body, tenantId: identity.tenantId });
+    sendJson(res, 201, queue);
+  });
+  router.post('/api/queues/:id/items', async (req, res) => {
+    const identity = await resolve(req);
+    const body = await readJson(req);
+    const item = routing.enqueue({
+      ...body, tenantId: identity.tenantId, queueId: req.params.id,
+    });
+    sendJson(res, 201, item);
+  });
+  router.post('/api/queues/:id/dequeue', async (req, res) => {
+    await resolve(req);
+    const result = routing.dequeue(req.params.id);
+    if (!result) return sendJson(res, 204, {});
+    return sendJson(res, 200, result);
+  });
+  router.post('/api/reservations/:id/release', async (req, res) => {
+    await resolve(req);
+    const body = await readJson(req);
+    sendJson(res, 200, routing.release(req.params.id, body.reason));
+  });
+  router.post('/api/agents', async (req, res) => {
+    const identity = await resolve(req);
+    const body = await readJson(req);
+    sendJson(res, 201, routing.upsertAgent({ ...body, tenantId: identity.tenantId }));
+  });
+  router.post('/api/agents/:id/status', async (req, res) => {
+    await resolve(req);
+    const body = await readJson(req);
+    sendJson(res, 200, routing.setAgentStatus(req.params.id, body.status));
+  });
+  router.post('/api/omnichannel/ingest', async (req, res) => {
+    const { raw, json } = await readRaw(req);
+    assertWebhookSignature({
+      secret: config.ingestSecret,
+      timestamp: req.headers['x-omni-timestamp'],
+      signature: req.headers['x-omni-signature'],
+      body: raw,
+    });
+    const result = await ingest.ingest(json, {
+      queueId: json.queueId, priority: json.priority, skills: json.skills,
+    });
+    if (!result.duplicate && dispatchWebhook && config.webhook.crmUrl) {
+      dispatchWebhook.send(config.webhook.crmUrl, {
+        id: result.id, type: 'message.received', tenantId: json.tenantId,
+      }).catch((err) => logger('warn', 'crm_webhook.failed', { error: err }));
+    }
+    sendJson(res, result.duplicate ? 200 : 201, result);
+  });
+  router.post('/api/supervisor/calls/:callId/action', async (req, res) => {
+    const identity = await resolve(req);
+    const body = await readJson(req);
+    const supervisor = makeSupervisor(identity);
+    const result = await supervisor.act({
+      actor: identity.subject,
+      tenantId: identity.tenantId,
+      targetTenantId: body.targetTenantId || identity.tenantId,
+      callId: req.params.callId,
+      supervisorEndpointId: body.supervisorEndpointId,
+      action: body.action,
+      reason: body.reason,
+    });
+    sendJson(res, 200, result);
+  });
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const handled = await router.dispatch(req, res);
+      if (!handled) sendJson(res, 404, { error: 'not found' });
+    } catch (err) {
+      logger('error', 'request.failed', { method: req.method, path: req.url, error: err });
+      sendError(res, err);
+    }
+  });
+
+  return {
+    server, router, routing, wallboard, store, metrics,
+    start(port = config.port) {
+      return new Promise((resolve, reject) => {
+        server.once('error', reject);
+        server.listen(port, '0.0.0.0', () => resolve({
+          server, port: server.address().port,
+          close: () => new Promise((done) => { unsubscribe(); server.close(done); }),
+        }));
+      });
+    },
+  };
+}
+
+export async function startContactCenter(options = {}) {
+  const config = options.config || loadConfig();
+  const logger = options.logger || createLogger({ service: 'contact-center', level: config.logLevel });
+  const pool = config.databaseUrl ? createPool({ connectionString: config.databaseUrl }) : null;
+  const store = pool ? createPostgresStore({ pool }) : createMemoryStore();
+  const routing = createRoutingEngine();
+  const wallboard = createWallboard({ routing });
+  const ingest = createIngest({ routing, store });
+  const dispatchWebhook = config.webhook.secret
+    ? createWebhookDispatcher({
+      secret: config.webhook.secret,
+      allowlist: config.webhook.allowlist,
+      logger,
+    })
+    : undefined;
+  const app = createContactCenterServer({
+    config, logger, routing, wallboard, store, ingest, dispatchWebhook,
+  });
+  const running = await app.start();
+  logger('info', 'contact_center.started', { port: running.port, postgres: Boolean(pool) });
+  return { ...running, app, pool, close: async () => { await running.close(); await pool?.end(); } };
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const running = await startContactCenter();
+  const stop = async () => { await running.close(); process.exit(0); };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+}

@@ -2,27 +2,132 @@
 
 ## Repository
 
-Omn-Foni-CCaaS: a FOSS multi-tenant omnichannel CCaaS targeting Sleekflow +
-Voiceflow capability parity plus voice. Multi-tenant SaaS, ZA-hosted,
-POPIA-aligned. The thin-core vertical slice is implemented (Node 22 ESM +
-PostgreSQL RLS, web chat, agent inbox API); later blueprint phases are deferred.
+Omni-Foni-CCaaS: a multi-tenant omnichannel contact-centre platform. This repo
+is the Phase 0 thin-core vertical slice: Node 22 ESM core, PostgreSQL with
+Row-Level Security, web chat, agent inbox API, Keycloak identity, and
+append-only audit. Later blueprint phases (WhatsApp, email, voice, AI flows,
+Temporal, NATS, React/Carbon inbox) are deferred.
 
-- Git: branch `main`, remote `git@github.com:ernestkm/Omn-Foni-CCaaS.git`.
-  Single commit `e51d430 Initial commit` (LICENSE only).
-- License: MIT, Copyright (c) 2026 Ernest Manamela.
+- Proprietary software, Copyright (c) 2026 Hosted Cloud Services (Pty) Ltd.
+  Not MIT and not FOSS. No license is granted except under a separate written
+  agreement. Do not describe the project as open source.
+- Git: default branch `main`, remote `git@github.com:ernestkm/Omni-Foni-CCaaS.git`.
 - Never commit unless explicitly asked.
+- Plain JavaScript ESM, `"type": "module"`, Node >= 22. No build step, bundler,
+  lint, formatter, or typecheck is configured.
 
 ## Layout
 
-- `docs/blueprint.md`: architecture and implementation blueprint, sections 0-9
-  plus Appendix A. The primary planning artifact.
-- `evidence/rea-bundle.json`: REA Evidence bundle (15 records, 2 residual
-  unknowns) from the public-asset vendor pass.
-- `evidence/static-extraction-notes.md`: analyst string-extraction findings,
-  artifact SHA-256 digests, and coverage limits.
-- `src/`, `db/`, `scripts/`, `public/`, `test/`: thin-core slice (see README.md).
-- `keycloak/`: realm export and Keycloak Compose assets.
-- `docs/superpowers/plans/`: implementation plans.
+- `src/server.js`: HTTP entrypoint, dispatch, `/healthz`, `/api/config`, static
+  `/` serving, graceful shutdown.
+- `src/http.js`: global route registry (`registerRoute`), JSON helpers, body
+  parsing, validation. Route modules register themselves on import.
+- `src/db.js`: `pg` pool, `resolveToken`, `withTenant` (transaction that sets
+  `app.tenant_id`).
+- `src/routes/widget.js`, `src/routes/agent.js`, `src/routes/admin.js`: channel,
+  inbox, and admin endpoints.
+- `src/auth.js`, `src/oidc.js`: widget-token auth and Keycloak OIDC verification.
+- `src/config.js`: environment parsing and production guards.
+- `db/schema.sql`, `db/seed.sql`: dev/test schema, RLS policies, and seed data.
+- `db/migrations/`: forward-only migrations for existing databases.
+- `scripts/`: `db-reset.js`, `migrate.js`, `backup.sh`, `restore.sh`,
+  `entrypoint-prod.sh`.
+- `test/*.test.js`: `node:test` suite; shared helpers in `test/helpers.js`.
+- `keycloak/realm-export.json` (dev realm), `keycloak/realm-prod.json.template`
+  (rendered at container start).
+- `public/index.html`: web-chat widget and agent inbox SPA, no bundler.
+- `packages/shared/`: cross-service config, logging, HTTP, tenant context,
+  OIDC, metrics, and database scoping.
+- `services/voice-studio-adapter/`, `services/voice-gateway/`,
+  `services/contact-center/`, `services/agentic/`: voice, contact-center, and
+  agentic platform services (ports 18100-18103).
+- `infra/`: platform Compose, shared Dockerfile, FreeSWITCH/FusionPBX templates,
+  nginx, Node-RED/n8n workflows, and systemd units.
+- `docs/architecture/`, `docs/runbooks/`, `docs/adr/`: platform design,
+  operations, and decision records.
+- `docs/blueprint.md`: full architecture blueprint. `docs/production.md`:
+  production runbook and host layout.
+
+## Commands
+
+- `npm install`: install dependencies (`pg`, `jose`).
+- `npm run services:up`: start Postgres and Keycloak with Docker Compose.
+- `npm run kc:up`: start Keycloak only. `npm run db:up` is currently the same
+  as `services:up`.
+- `npm run db:reset`: destructive dev/test reset and seed. Guarded: refuses
+  `NODE_ENV=production` and only allows localhost/127.0.0.1 databases named
+  `ccaas` or `*_test`.
+- `npm start`: run on `PORT` (default 8080). `npm run dev`: same with
+  `node --watch`.
+- `npm test`: runs `db:reset` then
+  `node --test --test-concurrency=1 test/*.test.js`. Requires Postgres and
+  Keycloak. The reset is destructive.
+- Run one test file after a reset:
+  `node scripts/db-reset.js && node --test test/isolation.test.js`.
+  Keep `--test-concurrency=1` when running multiple files.
+- `node scripts/migrate.js`: apply `db/migrations`. Uses
+  `ADMIN_DATABASE_URL`, else `DATABASE_URL`, else the local dev default.
+- `npm run test:platform`: run the new package/service tests. They use fakes
+  and need no live database, Keycloak, FreeSWITCH, VoiceStudio, or Ollama.
+- `npm run voice:up` / `voice:down` / `voice:logs`: manage the platform
+  Compose stack with `.env.voice`.
+- `scripts/smoke-voice-platform.sh`: check running platform services.
+- `node scripts/load-voice-platform.js`: bounded load test (needs
+  `CONTEXT_SECRET` and `TENANT_ID`).
+
+## Testing quirks
+
+- Tests fetch real JWTs from the Keycloak token endpoint
+  (`grant_type=password`, client `ccaas-spa`). A JWKS stub is not enough.
+- Dev identities in the realm: `acme-agent`, `globex-agent` (role agent),
+  `acme-admin` (role admin), all with password `dev-password`.
+- Dev widget tokens: `acme-widget-token`, `globex-widget-token`. Development
+  only, never production.
+- Tests share one database and mutate it, so concurrency 1 is intentional and
+  a reset before the suite is required.
+- CI (`.github/workflows/ci.yml`) starts a Postgres service and a Keycloak
+  container, applies migrations, runs `npm test`, then applies migrations
+  again. The second pass exists because `db:reset` drops `schema_migrations`.
+
+## Schema changes
+
+- `db:reset` drops schema `public` and reapplies `db/schema.sql` plus
+  `db/seed.sql`. Any schema change must be present in `db/schema.sql`.
+- Existing, CI, and production databases use forward-only
+  `db/migrations/*.sql` with checksums. Add a new numbered migration; never
+  edit an applied migration. The runner rejects checksum mismatches, missing
+  applied files, and out-of-order migrations.
+- Keep both paths working: fresh reset via `schema.sql` and incremental
+  upgrade via `migrations/`.
+
+## Architecture and security
+
+- Every request resolves a bearer token to a tenant server-side through the
+  `SECURITY DEFINER` function `resolve_token`. Queries run inside a transaction
+  that sets `app.tenant_id`; RLS fails closed when it is unset. Never trust a
+  client-supplied tenant identifier.
+- Agent and admin routes require Keycloak OIDC bearer tokens (RS256, pinned
+  issuer and audience). Widget routes use static widget tokens.
+- `audit_events` is append-only: `app_user` has no UPDATE or DELETE grant.
+  Privileged actions and cross-tenant denials are recorded.
+- The agent panel signs in with Authorization Code + PKCE.
+
+## Configuration and production
+
+- Dev defaults live in `src/config.js`. With `NODE_ENV=production`,
+  `DATABASE_URL`, `KEYCLOAK_ISSUER`, `KEYCLOAK_JWKS_URL`,
+  `KEYCLOAK_AUDIENCE`, and `PUBLIC_BASE_URL` are required, and development
+  credentials or localhost URLs are rejected.
+- Dev Compose publishes Postgres on `127.0.0.1:5432`, Keycloak on `8081`, core
+  on `8080` (`CORE_PORT` overrides the host port).
+- Production (`docker-compose.prod.yml`) publishes only loopback ports:
+  core `127.0.0.1:18080`, Keycloak `127.0.0.1:18081`. Host nginx owns 80/443.
+  `PUBLIC_BASE_URL` drives the issuer, token URL, Keycloak hostname, and realm
+  `frontendUrl`/redirect URIs; changing hosts means changing that one value and
+  updating the live realm.
+- `.env.production` is gitignored. Never commit secrets or dumps; `backups/`
+  is also ignored. See `docs/production.md` before touching the production
+  stack.
 
 ## Documentation rules
 
@@ -48,26 +153,6 @@ PostgreSQL RLS, web chat, agent inbox API); later blueprint phases are deferred.
 - Excluded: MinIO (archived, AGPL), Flowise (EOL, unpatched CVEs), n8n
   (non-OSI license), Botpress cloud, Rasa OSS (frozen). Chatwoot and Langflow
   are references, not engines.
-
-## Environment (verified 2026-11-23)
-
-- Debian 12 bookworm; `apt` works.
-- Node v22.23.4 at `/opt/node-v22.23.4-linux-x64`; `npx` 10.9.9.
-- Commands (thin-core slice, Node 22 ESM, runtime deps `pg` and `jose`):
-  - `npm install` install deps.
-  - `npm run db:up` start Postgres and Keycloak via Docker Compose.
-  - `npm run kc:up` start Keycloak only via Docker Compose.
-  - `npm run services:up` start Postgres and Keycloak via Docker Compose.
-  - `npm run db:reset` destructive dev/test DB reset + seed.
-  - `npm start` run the core on PORT (default 8080).
-  - `npm test` reset DB then run node:test suite (requires Postgres and Keycloak).
-  - No lint/typecheck configured (plain JS, no build step).
-
-## Auth model (Phase 0)
-
-Agent and admin routes require Keycloak OIDC bearer tokens (RS256, pinned issuer
-and audience). Widget routes use static widget tokens. The agent panel signs in
-with Authorization Code + PKCE. Audit rows in `audit_events` are append-only.
 
 ## REA tooling caveats
 
