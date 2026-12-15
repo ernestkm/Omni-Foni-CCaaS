@@ -58,7 +58,9 @@ Current evidence:
 - `ofapp` UI renders the sign-in screen; assets return 200; platform routes
   return 401 without a token.
 - Ollama has no models pulled.
-- FreeSWITCH has no WebSocket media module (`mod_audio_stream` absent).
+- `mod_audio_stream` was absent at the start. It is now installed and loaded,
+  and the media handshake is verified. A two-way AI conversation is still
+  pending.
 - VoiceStudio and ESL are loopback-only, so containerized services cannot
   reach them.
 - The current work is uncommitted on `phase0-oidc-audit`.

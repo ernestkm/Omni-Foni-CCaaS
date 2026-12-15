@@ -6,7 +6,7 @@ import {
   createContextSigner, createLogger, createMetrics, isUuid, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
-import { codecFor, upsample8kTo16k } from './audio.js';
+import { createMediaBridge } from './media.js';
 import { createVad } from './vad.js';
 import { VoiceSession } from './session.js';
 import { OllamaClient } from './llm.js';
@@ -127,24 +127,33 @@ export function createVoiceGateway({
       if (identity.tenantId && !isUuid(identity.tenantId)) {
         return rejectUpgrade(socket, 403, 'Forbidden');
       }
-      let codec;
-      try {
-        codec = codecFor(url.searchParams.get('codec') || 'pcmu');
-      } catch {
-        return rejectUpgrade(socket, 400, 'Bad Request');
-      }
+      const protocol = url.searchParams.get('protocol') === 'mod_audio_stream'
+        ? 'mod_audio_stream' : 'raw';
+      const rate = url.searchParams.get('rate') ? Number(url.searchParams.get('rate')) : undefined;
 
       wss.handleUpgrade(req, socket, head, (ws) => {
         metrics.inc('gateway_upgrade_total', { result: 'accepted' });
-        const toPipeline = (buffer) => (codec.rate === 8000 ? upsample8kTo16k(buffer) : buffer);
+        let bridge;
+        try {
+          bridge = createMediaBridge({
+            protocol,
+            codec: url.searchParams.get('codec') || 'pcmu',
+            rate,
+            sendBinary: (buffer) => ws.send(buffer),
+            sendText: (text) => ws.send(text),
+          });
+        } catch (err) {
+          logger('warn', 'gateway.bad_media_parameters', { callId, error: err });
+          ws.close(1008, 'bad media parameters');
+          return;
+        }
         const output = async (pcm8k) => {
           if (ws.readyState !== 1) return;
           if (ws.bufferedAmount > HIGH_WATER) {
             metrics.inc('gateway_audio_dropped');
             return;
           }
-          const wire = codec.rate === 16000 ? upsample8kTo16k(pcm8k) : pcm8k;
-          ws.send(codec.encode(wire));
+          bridge.outbound(pcm8k);
         };
         const session = makeSession({ callId, tenantId: identity.tenantId, output });
         sessions.set(callId, session);
@@ -158,13 +167,16 @@ export function createVoiceGateway({
             case 'pci.enter': session.enterPci({ reason: String(message.reason || 'payment').slice(0, 64) }); break;
             case 'pci.exit': session.exitPci(); break;
             case 'hangup': session.close(); break;
-            default: break;
+            default:
+              logger('debug', 'gateway.media_message', {
+                callId, type: String(message.type || 'unknown').slice(0, 40),
+              });
           }
         };
 
         ws.on('message', (data, isBinary) => {
           try {
-            if (isBinary) session.pushAudio(toPipeline(Buffer.from(data)));
+            if (isBinary) session.pushAudio(bridge.inbound(Buffer.from(data)));
             else control(data);
           } catch (err) {
             logger('warn', 'gateway.message_failed', { callId, error: err });

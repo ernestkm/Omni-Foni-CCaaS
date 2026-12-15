@@ -15,8 +15,9 @@ Verified on this host on 2026-12-15:
 - VoiceStudio running at `127.0.0.1:3900` with its local API key in
   `/root/VoiceStudio/.env` (mode 600).
 - `sox` and `ffmpeg` installed.
-- `mod_audio_stream` is **not** installed. The AI media path cannot work until it
-  is built for the installed FreeSWITCH version. See
+- `mod_audio_stream` is installed and loaded as of 2026-12-15, built from
+  `amigniter/mod_audio_stream` against FreeSWITCH 1.11.4. The verified command
+  form is `uuid_audio_stream <uuid> start <ws-url> mono 8000`. See
   `infra/freeswitch/README.md`.
 
 Required but not assumed:
@@ -112,7 +113,8 @@ docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice \
 
 Follow `infra/freeswitch/README.md`. Summary:
 
-1. Build and load `mod_audio_stream`.
+1. Confirm `mod_audio_stream` is loaded:
+   `fs_cli -x 'module_exists mod_audio_stream'`.
 2. Add the `omni_media_*` and `esl_password` globals to `vars.xml`.
 3. Install the dialplan and Lua script.
 4. `fs_cli -x reloadxml`.
@@ -218,7 +220,7 @@ Change the defaults per tenant contract and document the legal basis.
 |---|---|---|---|
 | Media upgrade 401 | media token mismatch | gateway log `unauthorized` | align `MEDIA_TOKEN` with `vars.xml` |
 | Media upgrade 403 | missing or expired call context | gateway log `forbidden` | mint a fresh context; check `CALL_CONTEXT_SECRET` |
-| Call answers then silence | `mod_audio_stream` missing or wrong app syntax | `fs_cli -x "module_exists mod_audio_stream"` | build the module, verify the command form |
+| Call answers then silence | `mod_audio_stream` missing or wrong command syntax | `fs_cli -x "module_exists mod_audio_stream"` | load the module, use `uuid_audio_stream <uuid> start <ws-url> mono 8000` |
 | Gateway cannot reach ESL | ESL bound to loopback, container network | `nc -vz 127.0.0.1 8021` on host, then inside container | run gateway on host or move ESL with an ACL |
 | STT 503 | VoiceStudio adapter circuit open | `curl 18103/healthz` | check `VA/readyz`, VoiceStudio at 3900, API key |
 | TTS 503 | VoiceStudio TTS engine unavailable | adapter logs | check VoiceStudio model/engine, then retry |
@@ -256,8 +258,8 @@ newer schema.
 
 ## 13. Known gaps
 
-- `mod_audio_stream` integration is a template until the module is installed
-  and tested on this FreeSWITCH build.
+- `mod_audio_stream` is installed and the media handshake is verified. The
+  FusionPBX dialplan path and a two-way AI conversation are still pending.
 - Supervisor eavesdrop flags need verification against the deployed
   FreeSWITCH version.
 - Approvals are in memory in the reference service. A production deployment

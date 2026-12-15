@@ -5,6 +5,7 @@
 local api = freeswitch.API()
 local uuid = session:get_uuid()
 local tenant = session:getVariable("omni_tenant_id")
+if not tenant or tenant == "" then tenant = session:getVariable("domain_uuid") end
 local host = session:getVariable("omni_media_host")
 local port = session:getVariable("omni_media_port")
 local token = session:getVariable("omni_media_token")
@@ -31,13 +32,24 @@ end
 
 -- The gateway validates the media token and, when present, the signed call
 -- context. In production the context is mandatory.
+-- mod_audio_stream sends L16 and expects JSON base64 audio for playback.
 local url = string.format(
-  "ws://%s:%s/media/%s?token=%s&codec=%s",
-  host, port, uuid, token, codec
+  "ws://%s:%s/media/%s?token=%s&codec=l16&rate=8000&protocol=mod_audio_stream",
+  host, port, uuid, token
 )
 if context and context ~= "" then
   url = url .. "&context=" .. context
 end
 
+-- The module logs the full WebSocket URL, including the token, at debug level.
+session:setVariable("STREAM_SUPPRESS_LOG", "true")
+session:setVariable("STREAM_HEART_BEAT", "20")
+
 freeswitch.consoleLog("INFO", "[omni] starting media stream for " .. uuid .. "\n")
-session:execute("audio_stream", "start " .. url)
+local reply = api:executeString(
+  string.format("uuid_audio_stream %s start %s mono 8000", uuid, url)
+)
+if not reply or reply:sub(1, 2) == "-ERR" then
+  freeswitch.consoleLog("ERR", "[omni] audio_stream start failed: " .. tostring(reply) .. "\n")
+  hangup_with_prompt()
+end

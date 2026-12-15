@@ -7,12 +7,14 @@ not overwrite a live configuration without a backup and a change window.
 
 1. FreeSWITCH with `mod_event_socket` and `mod_lua`. Both are present on this
    host.
-2. A WebSocket media module. `mod_audio_stream` is **not installed** on this
-   host. It is not bundled with FreeSWITCH and must be built for the installed
-   FreeSWITCH version. Verify the upstream repository, license, and application
-   syntax against your build. The exact argument form used here is
-   `audio_stream start <ws-url>` and is marked
-   `[unverified: confirm against the installed module]`.
+2. A WebSocket media module. `mod_audio_stream` is installed and loaded on this
+   host as of 2026-12-15, built from `amigniter/mod_audio_stream` against
+   FreeSWITCH 1.11.4. It is AGPL-3.0-only with a FreeSWITCH linking exception.
+   The verified API form is
+   `uuid_audio_stream <uuid> start <ws-url> mono 8000`. Outbound playback uses
+   `{"type":"streamAudio","data":{"audioDataType":"raw","sampleRate":8000,"audioData":"<base64>"}}`.
+   The module logs the full URL, including the token, at debug level. Set
+   `STREAM_SUPPRESS_LOG=true` on the channel, as the Lua script does.
 3. A reachable ESL endpoint. The host FreeSWITCH listens on `127.0.0.1:8021`.
    A container cannot reach a loopback-bound listener through
    `host.docker.internal`. Either run the voice gateway as a systemd service on
