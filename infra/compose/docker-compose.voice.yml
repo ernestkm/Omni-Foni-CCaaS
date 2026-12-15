@@ -166,6 +166,7 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:?set OLLAMA_MODEL}
       OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:?set OLLAMA_EMBED_MODEL}
       OLLAMA_TIMEOUT_MS: ${OLLAMA_TIMEOUT_MS:-30000}
+      WORKFLOW_TOKEN: ${WORKFLOW_TOKEN:?set WORKFLOW_TOKEN}
       WORKFLOW_WEBHOOK_URL: ${WORKFLOW_WEBHOOK_URL:-}
       WORKFLOW_SECRET: ${WORKFLOW_SECRET:-}
       WORKFLOW_ALLOWLIST: ${WORKFLOW_ALLOWLIST:-}
@@ -253,15 +254,19 @@ services:
     image: ${NODERED_IMAGE:?set and pin NODERED_IMAGE}
     profiles: ["workflow"]
     restart: unless-stopped
+    command: ["--settings", "/opt/nodered/settings.js"]
     environment:
       TZ: ${TZ:-Africa/Johannesburg}
+      WORKFLOW_TOKEN: ${WORKFLOW_TOKEN:?set WORKFLOW_TOKEN}
     ports:
       - "127.0.0.1:1880:1880"
     volumes:
       - nodered_data:/data
       - ../nodered/flows.json:/data/flows.json:ro
+      - ../nodered/settings.js:/opt/nodered/settings.js:ro
     networks:
       - app_net
+      - host_access_net
     mem_limit: 512m
 
   n8n:

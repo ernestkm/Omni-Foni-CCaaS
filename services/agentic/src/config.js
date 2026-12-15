@@ -24,6 +24,7 @@ export function loadConfig(env = process.env) {
       embedModel: readString(env, 'OLLAMA_EMBED_MODEL', { fallback: 'nomic-embed-text' }),
       timeoutMs: readInt(env, 'OLLAMA_TIMEOUT_MS', { fallback: 30000, min: 500, max: 300000 }),
     },
+    workflowToken: readString(env, 'WORKFLOW_TOKEN', { fallback: undefined, min: 16 }),
     workflow: {
       url: readString(env, 'WORKFLOW_WEBHOOK_URL', { fallback: undefined }),
       secret: readString(env, 'WORKFLOW_SECRET', { fallback: undefined }),

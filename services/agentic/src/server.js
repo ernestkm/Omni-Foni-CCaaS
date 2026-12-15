@@ -1,9 +1,10 @@
 import http from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
-  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, sendError,
-  sendJson,
+  createPool, createRouter, createTenantResolver, readJson, requireAnyRole, requireString,
+  requireUuid, sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createValidator } from './schemas.js';
@@ -12,7 +13,8 @@ import { createApprovalStore } from './approvals.js';
 import { createAuditChain } from './audit.js';
 import { createOrchestrator } from './orchestrator.js';
 import {
-  createPgSummaryStore, createPostgresApprovalStore, createPostgresAuditChain,
+  createPgSummaryStore, createPgWorkflowEventStore, createPostgresApprovalStore,
+  createPostgresAuditChain,
 } from './persistence.js';
 import { createOllamaCompletion, createOllamaPlanner } from './planner.js';
 import { createPostCallPipeline } from './postcall.js';
@@ -23,6 +25,13 @@ import {
 import { createIngestor } from './ingest.js';
 import { createWorkflowAdapter } from './workflow.js';
 
+function tokenMatches(given, expected) {
+  if (typeof given !== 'string' || typeof expected !== 'string') return false;
+  const left = Buffer.from(given);
+  const right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
 export function createAgenticServer({
   config = loadConfig(),
   logger = createLogger({ service: 'agentic', level: config.logLevel }),
@@ -31,6 +40,7 @@ export function createAgenticServer({
   approvals,
   knowledge,
   postCall,
+  workflowEvents,
   resolver,
 } = {}) {
   if (!orchestrator) throw new Error('orchestrator is required');
@@ -144,6 +154,31 @@ export function createAgenticServer({
     return sendJson(res, 200, summary);
   });
 
+  router.post('/api/workflow/events', async (req, res) => {
+    if (!config.workflowToken || !workflowEvents) {
+      throw new ValidationError('workflow intake unavailable', 503);
+    }
+    const header = req.headers['x-omni-workflow-token'];
+    if (!tokenMatches(Array.isArray(header) ? header[0] : header, config.workflowToken)) {
+      throw new ValidationError('invalid workflow token', 403);
+    }
+    const body = await readJson(req, { limit: 512 * 1024 });
+    if (body.v !== 1) throw new ValidationError('unsupported workflow envelope');
+    const id = requireUuid(body.id, 'id');
+    const tenantId = requireUuid(body.tenantId, 'tenantId');
+    const type = requireString(body.type, 'type', { max: 100 });
+    const payload = body.data && typeof body.data === 'object' && !Array.isArray(body.data)
+      ? body.data : {};
+    const saved = await workflowEvents.save({ id, tenantId, type, payload });
+    metrics.inc('workflow_events_total', { result: saved ? 'accepted' : 'duplicate' });
+    sendJson(res, 202, { accepted: true, id: saved?.id || id });
+  });
+  router.get('/api/agentic/workflow-events', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    if (!workflowEvents) throw new ValidationError('workflow events unavailable', 503);
+    sendJson(res, 200, { events: await workflowEvents.list(identity.tenantId) });
+  });
+
   const server = http.createServer(async (req, res) => {
     try {
       const handled = await router.dispatch(req, res);
@@ -230,8 +265,9 @@ export async function startAgentic(options = {}) {
       logger,
     })
     : undefined;
+  const workflowEvents = pool ? createPgWorkflowEventStore({ pool }) : undefined;
   const app = createAgenticServer({
-    config, logger, metrics, orchestrator, approvals, knowledge, postCall,
+    config, logger, metrics, orchestrator, approvals, knowledge, postCall, workflowEvents,
   });
   const running = await app.start();
   logger('info', 'agentic.started', { port: running.port, rag: Boolean(retriever) });

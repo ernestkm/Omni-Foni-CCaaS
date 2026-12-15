@@ -126,6 +126,40 @@ export function createPostgresApprovalStore({
   };
 }
 
+export function createPgWorkflowEventStore({ pool } = {}) {
+  if (!pool) throw new Error('pool is required');
+  return {
+    async save({ id, tenantId, type, payload }) {
+      requireUuid(id, 'id');
+      requireUuid(tenantId, 'tenantId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO ai_workflow_events (id, tenant_id, type, payload)
+           VALUES ($1,$2,$3,$4)
+           ON CONFLICT (id) DO NOTHING
+           RETURNING *`,
+          [id, tenantId, type, payload],
+        );
+        return rows[0] || null;
+      });
+    },
+    async list(tenantId) {
+      requireUuid(tenantId, 'tenantId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT id, type, status, payload, created_at
+             FROM ai_workflow_events
+            WHERE tenant_id = $1
+            ORDER BY created_at DESC
+            LIMIT 200`,
+          [tenantId],
+        );
+        return rows;
+      });
+    },
+  };
+}
+
 export function createPgSummaryStore({ pool } = {}) {
   if (!pool) throw new Error('pool is required');
   const columns = `id, tenant_id, call_id, summary, sentiment, disposition, next_action,
