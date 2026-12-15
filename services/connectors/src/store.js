@@ -6,8 +6,16 @@ export function createMemoryStore() {
   const tickets = [];
   const callbacks = [];
   const dispositions = [];
+  const outboundDeliveries = [];
   return {
-    contacts, tickets, callbacks, dispositions,
+    contacts, tickets, callbacks, dispositions, outboundDeliveries,
+    async saveOutboundDelivery(delivery) {
+      const row = {
+        id: randomUUID(), ...delivery, status: 'delivered', createdAt: new Date().toISOString(),
+      };
+      outboundDeliveries.push(row);
+      return row;
+    },
     async lookupContact({ tenantId, email, phone, accountId }) {
       return contacts.find((contact) => contact.tenantId === tenantId && (
         (email && contact.email === email)
@@ -47,6 +55,17 @@ export function createMemoryStore() {
 export function createPostgresStore({ pool } = {}) {
   if (!pool) throw new Error('pool is required');
   return {
+    async saveOutboundDelivery({ tenantId, messageId, channel, contactRef, body }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO cc_outbound_deliveries (tenant_id, message_id, channel, contact_ref, body)
+           VALUES ($1,$2,$3,$4,$5)
+           RETURNING id, tenant_id, message_id, channel, contact_ref, status, created_at`,
+          [tenantId, messageId, channel, contactRef, body],
+        );
+        return rows[0];
+      });
+    },
     async lookupContact({ tenantId, email, phone, accountId }) {
       return withTenant(pool, tenantId, async (client) => {
         const { rows } = await client.query(

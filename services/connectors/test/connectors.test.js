@@ -111,6 +111,28 @@ test('callbacks require a bounded future timestamp', async () => {
   }
 });
 
+test('outbound deliveries are tenant-scoped and validated', async () => {
+  const { app, store, base } = await boot();
+  try {
+    assert.equal((await call(base, '/outbound', null, {})).status, 401);
+    const bad = await call(base, '/outbound', context(TENANT), {
+      messageId: 'not-a-uuid', channel: 'whatsapp', text: 'hello',
+    });
+    assert.equal(bad.status, 400);
+    const good = await call(base, '/outbound', context(TENANT), {
+      messageId: '77777777-7777-7777-7777-777777777777',
+      channel: 'whatsapp',
+      contactRef: '+27820000000',
+      text: 'hello',
+    });
+    assert.equal(good.status, 201);
+    assert.equal(store.outboundDeliveries.length, 1);
+    assert.equal(store.outboundDeliveries[0].tenantId, TENANT);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+  }
+});
+
 test('dispositions upsert by tenant and call', async () => {
   const { app, store, base } = await boot();
   try {

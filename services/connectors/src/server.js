@@ -97,6 +97,21 @@ export function createConnectorServer({
     sendJson(res, 201, { ok: true, data: callback });
   });
 
+  router.post('/outbound', async (req, res) => {
+    const caller = await identity(req);
+    const body = await readJson(req);
+    const messageId = requireUuid(body.messageId, 'messageId');
+    const channel = requireString(body.channel, 'channel', { max: 32 });
+    const contactRef = body.contactRef
+      ? requireString(body.contactRef, 'contactRef', { max: 200 }) : null;
+    const text = requireString(body.text, 'text', { max: 8000 });
+    const delivery = await store.saveOutboundDelivery({
+      tenantId: caller.tenantId, messageId, channel, contactRef, body: text,
+    });
+    metrics.inc('connector_requests_total', { tool: 'outbound', result: 'ok' });
+    sendJson(res, 201, { ok: true, data: delivery });
+  });
+
   router.post('/dispositions', async (req, res) => {
     const caller = await identity(req);
     const args = envelope(await readJson(req), 'disposition.write');
