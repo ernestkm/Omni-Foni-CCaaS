@@ -47,6 +47,9 @@ jobs:
       - name: Secret scan
         run: scripts/secret-scan.sh
 
+      - name: Image tag check
+        run: scripts/check-image-pins.sh
+
       - name: Dependency audit
         run: npm audit --omit=dev
 

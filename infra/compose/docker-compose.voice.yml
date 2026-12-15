@@ -3,6 +3,9 @@ name: omni-voice
 x-app: &app
   restart: unless-stopped
   read_only: true
+  runtime: ${CONTAINER_RUNTIME:-runc}
+  pids_limit: 256
+  stop_grace_period: 20s
   security_opt:
     - no-new-privileges:true
   cap_drop:
@@ -19,6 +22,9 @@ services:
   postgres:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -41,6 +47,9 @@ services:
   ollama:
     image: ${OLLAMA_IMAGE:?set and pin OLLAMA_IMAGE}
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 512
     volumes:
       - ollama_models:/root/.ollama
     networks:
@@ -254,6 +263,9 @@ services:
     image: ${NODERED_IMAGE:?set and pin NODERED_IMAGE}
     profiles: ["workflow"]
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     command: ["--settings", "/opt/nodered/settings.js"]
     environment:
       TZ: ${TZ:-Africa/Johannesburg}
@@ -273,6 +285,9 @@ services:
     image: ${N8N_IMAGE:?set and pin N8N_IMAGE}
     profiles: ["n8n"]
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     environment:
       N8N_HOST: ${N8N_HOST:-localhost}
       N8N_PORT: "5678"

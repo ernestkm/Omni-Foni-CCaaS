@@ -294,6 +294,12 @@ newer schema.
 - Review `ai_audit_chain` and `cc_audit` for rejected plans, cross-tenant
   denials, and barge actions.
 - Keep fail2ban and the SIP firewall rules active.
+- Container hardening: stateless services run read-only, non-root, with all
+  capabilities dropped, `no-new-privileges`, a PID limit, and `runc` by default.
+  Set `CONTAINER_RUNTIME=runsc` to use gVisor where it is installed. Stateful
+  services stay on `runc`.
+- `scripts/check-image-pins.sh` fails on mutable `:latest` tags. Digest pinning
+  of the remaining images is tracked as a follow-up.
 - Re-verify component licenses before a release. n8n is not OSI FOSS.
 - Check TLS renewal and the nginx configuration after every change.
 
