@@ -1288,6 +1288,83 @@ export function CallHistoryPage() {
   );
 }
 
+export function AuditPage() {
+  const [aiEntries, setAiEntries] = useState([]);
+  const [ccEntries, setCcEntries] = useState([]);
+  const [valid, setValid] = useState(null);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    const [ai, cc] = await Promise.allSettled([
+      api('/ai/api/agentic/audit'),
+      api('/platform/api/audit'),
+    ]);
+    if (ai.status === 'fulfilled') setAiEntries(ai.value.entries || []);
+    if (cc.status === 'fulfilled') setCcEntries(cc.value.entries || []);
+    const failure = [ai, cc].find((result) => result.status === 'rejected');
+    if (failure) setError(failure.reason.message);
+  }
+
+  async function verify() {
+    try {
+      const result = await api('/ai/api/agentic/audit/verify');
+      setValid(result.valid);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+        <Button size="sm" onClick={verify}>Verify AI audit chain</Button>
+        {valid !== null ? (
+          <Tag type={valid ? 'green' : 'red'}>{valid ? 'chain valid' : 'chain invalid'}</Tag>
+        ) : null}
+      </div>
+      <ErrorNote error={error} onClose={() => setError('')} />
+      <section className="panel">
+        <h2>AI audit chain</h2>
+        <table className="cds--data-table">
+          <thead><tr><th>Action</th><th>Decision</th><th>Actor</th><th>Hash</th></tr></thead>
+          <tbody>
+            {aiEntries.map((entry, index) => (
+              <tr key={`${entry.hash}-${index}`}>
+                <td>{entry.action}</td>
+                <td>{entry.decision}</td>
+                <td>{entry.actor || ''}</td>
+                <td><code>{(entry.hash || '').slice(0, 12)}</code></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {aiEntries.length === 0 ? <p className="muted">No AI audit entries.</p> : null}
+      </section>
+      <section className="panel">
+        <h2>Contact-center audit</h2>
+        <table className="cds--data-table">
+          <thead><tr><th>Actor</th><th>Action</th><th>Target</th><th>Decision</th></tr></thead>
+          <tbody>
+            {ccEntries.map((entry) => (
+              <tr key={entry.seq}>
+                <td>{entry.actor}</td>
+                <td>{entry.action}</td>
+                <td>{entry.target || ''}</td>
+                <td>{entry.decision}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {ccEntries.length === 0 ? <p className="muted">No contact-center audit entries.</p> : null}
+      </section>
+    </div>
+  );
+}
+
 export function SoftphonePage() {
   const [extension, setExtension] = useState('');
   const [password, setPassword] = useState('');

@@ -142,6 +142,10 @@ export function createContactCenterServer({
       id: updated.id, status: updated.status, sipExtension: updated.sipExtension,
     });
   });
+  router.get('/api/audit', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    sendJson(res, 200, { entries: await store.listAudit(identity.tenantId) });
+  });
   router.get('/api/messages', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const rows = await store.listMessages(identity.tenantId);

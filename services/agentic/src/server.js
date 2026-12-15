@@ -41,6 +41,7 @@ export function createAgenticServer({
   knowledge,
   postCall,
   workflowEvents,
+  audit,
   resolver,
 } = {}) {
   if (!orchestrator) throw new Error('orchestrator is required');
@@ -173,6 +174,16 @@ export function createAgenticServer({
     metrics.inc('workflow_events_total', { result: saved ? 'accepted' : 'duplicate' });
     sendJson(res, 202, { accepted: true, id: saved?.id || id });
   });
+  router.get('/api/agentic/audit', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    if (!audit?.list) throw new ValidationError('audit store unavailable', 503);
+    sendJson(res, 200, { entries: await audit.list(identity.tenantId) });
+  });
+  router.get('/api/agentic/audit/verify', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    if (!audit?.list) throw new ValidationError('audit store unavailable', 503);
+    sendJson(res, 200, { valid: await audit.verify(identity.tenantId) });
+  });
   router.get('/api/agentic/workflow-events', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     if (!workflowEvents) throw new ValidationError('workflow events unavailable', 503);
@@ -267,7 +278,7 @@ export async function startAgentic(options = {}) {
     : undefined;
   const workflowEvents = pool ? createPgWorkflowEventStore({ pool }) : undefined;
   const app = createAgenticServer({
-    config, logger, metrics, orchestrator, approvals, knowledge, postCall, workflowEvents,
+    config, logger, metrics, orchestrator, approvals, knowledge, postCall, workflowEvents, audit,
   });
   const running = await app.start();
   logger('info', 'agentic.started', { port: running.port, rag: Boolean(retriever) });

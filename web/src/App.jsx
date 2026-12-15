@@ -6,9 +6,9 @@ import {
   getClaims, getToken, handleRedirect, signIn, signOut,
 } from './auth.js';
 import {
-  AiConsolePage, ApprovalsPage, CallHistoryPage, InboxPage, KnowledgePage, MessagesPage,
-  PbxPage, PostCallPage, QueuesPage, SoftphonePage, SupervisorDashboardPage,
-  VoicemailPage, WallboardPage,
+  AiConsolePage, ApprovalsPage, AuditPage, CallHistoryPage, InboxPage, KnowledgePage,
+  MessagesPage, PbxPage, PostCallPage, QueuesPage, SoftphonePage,
+  SupervisorDashboardPage, VoicemailPage, WallboardPage,
 } from './pages.jsx';
 
 const WORKSPACES = [
@@ -40,6 +40,7 @@ const WORKSPACES = [
     label: 'Admin',
     pages: [
       ['pbx', 'PBX'],
+      ['audit', 'Audit'],
       ['ai', 'AI Console'],
     ],
   },
@@ -61,6 +62,7 @@ function Page({ id }) {
     case 'knowledge': return <KnowledgePage />;
     case 'postcall': return <PostCallPage />;
     case 'pbx': return <PbxPage />;
+    case 'audit': return <AuditPage />;
     case 'ai': return <AiConsolePage />;
     default: return null;
   }

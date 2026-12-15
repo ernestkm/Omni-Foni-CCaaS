@@ -248,6 +248,24 @@ export function createPostgresAuditChain({ pool, now = Date.now } = {}) {
       });
     },
 
+    async list(tenantId) {
+      requireUuid(tenantId, 'tenantId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT payload, entry_hash, created_at
+             FROM ai_audit_chain
+            WHERE tenant_id = $1
+            ORDER BY seq DESC
+            LIMIT 200`,
+          [tenantId],
+        );
+        return rows.map((row) => ({
+          ...row.payload,
+          hash: row.entry_hash,
+          createdAt: row.created_at,
+        }));
+      });
+    },
     async verify(tenantId) {
       requireUuid(tenantId, 'tenantId');
       return withTenant(pool, tenantId, async (client) => {
