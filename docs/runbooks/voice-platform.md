@@ -197,7 +197,24 @@ curl -fsS http://127.0.0.1:18100/metrics
 curl -fsS http://127.0.0.1:18101/metrics
 curl -fsS http://127.0.0.1:18102/metrics
 curl -fsS http://127.0.0.1:18103/metrics
+curl -fsS http://127.0.0.1:18104/metrics
+curl -fsS http://127.0.0.1:18105/metrics
 ```
+
+Observability stack:
+
+```sh
+docker compose -f infra/compose/docker-compose.observability.yml \
+  --env-file .env.voice up -d
+```
+
+- Prometheus: `http://127.0.0.1:9090`
+- Grafana: `http://127.0.0.1:3000`
+
+Prometheus scrapes ports 18100 to 18105. Alert rules are in
+`infra/observability/alert.rules.yml`. The Grafana datasource and the Omni
+Platform Overview dashboard are provisioned from
+`infra/observability/grafana/`.
 
 Backups:
 

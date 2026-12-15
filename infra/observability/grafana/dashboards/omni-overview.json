@@ -1,0 +1,75 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "graphTooltip": 0,
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Contact-center waiting",
+      "id": 1,
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": {},
+      "targets": [{ "expr": "omni_contact_waiting", "refId": "A" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Agents available and busy",
+      "id": 2,
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": {},
+      "targets": [
+        { "expr": "omni_contact_available_agents", "refId": "A" },
+        { "expr": "omni_contact_busy_agents", "refId": "B" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Agentic requests by result",
+      "id": 3,
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": {},
+      "targets": [{ "expr": "sum by (result) (rate(omni_agentic_requests_total[5m]))", "refId": "A" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "TTS average latency (ms)",
+      "id": 4,
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": {},
+      "targets": [{ "expr": "omni_tts_latency_ms_sum / omni_tts_latency_ms_count", "refId": "A" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Service up",
+      "id": 5,
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": {},
+      "targets": [{ "expr": "up", "refId": "A" }]
+    },
+    {
+      "type": "timeseries",
+      "title": "Reservations and callbacks",
+      "id": 6,
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "fieldConfig": { "defaults": {}, "overrides": [] },
+      "options": {},
+      "targets": [
+        { "expr": "omni_contact_reservations", "refId": "A" },
+        { "expr": "omni_contact_callbacks", "refId": "B" }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["omni"],
+  "templating": { "list": [] },
+  "time": { "from": "now-6h", "to": "now" },
+  "timezone": "browser",
+  "title": "Omni Platform Overview",
+  "uid": "omni-overview",
+  "version": 1
+}
