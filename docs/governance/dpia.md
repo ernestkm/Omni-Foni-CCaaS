@@ -35,7 +35,8 @@ Categories:
   metadata.
 - Operational data: queue state, CDRs, dispositions, approvals, audit.
 - Sensitive data in free text or audio, including payment data if a caller
-  volunteers it. PCI mode is designed to prevent card capture.
+  volunteers it. PCI mode suppresses AI processing once active, but it does
+  not prevent a caller from speaking card data before it is activated.
 
 ## 4. Purposes and lawful basis
 

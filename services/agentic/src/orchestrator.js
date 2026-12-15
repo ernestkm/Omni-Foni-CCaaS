@@ -169,7 +169,12 @@ export function createOrchestrator({
         const result = await tools.execute({
           name: approval.tool,
           args: approval.args,
-          context: { tenantId, actor: decidedBy || actor, approved: true },
+          context: {
+            tenantId,
+            actor: decidedBy || actor,
+            approved: true,
+            approvalId: approval.id,
+          },
         });
         await audit.append({
           tenantId, actor: decidedBy || actor, action: 'agentic.approval',

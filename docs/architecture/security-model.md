@@ -16,8 +16,10 @@ production launch.
 
 Rules:
 
-- PCI mode mutes AI playback, masks digits in every log and transcript, and
-  discards the digit buffer after the secure handoff.
+- PCI mode aborts the in-flight AI turn, stops playback, suppresses further
+  audio processing, masks DTMF, and never persists digits. A payment-provider
+  handoff is not implemented; by default the collected digits are discarded
+  after their length is logged.
 - Recordings are encrypted at rest, access-controlled by tenant, and deleted
   by a scheduled retention job. Deletion is audited.
 - No customer content is sent to a third-party model. Ollama and VoiceStudio

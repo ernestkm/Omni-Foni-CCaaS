@@ -8,7 +8,7 @@
     <param name="ext-rtp-ip" value="auto-nat"/>
     <param name="ext-sip-ip" value="auto-nat"/>
     <param name="auth-calls" value="false"/>
-    <param name="apply-inbound-acl" value="localnet.auto"/>
+    <param name="apply-inbound-acl" value="omni_trunk"/>
     <param name="inbound-codec-prefs" value="PCMU,PCMA"/>
     <param name="outbound-codec-prefs" value="PCMU,PCMA"/>
     <param name="inbound-late-negotiation" value="true"/>

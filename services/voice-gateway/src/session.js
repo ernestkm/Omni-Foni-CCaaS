@@ -10,7 +10,7 @@ export class VoiceSession {
     callId, tenantId, stt, llm, tts, callControl = {}, output = async () => {},
     logger = () => {}, vad, pci, telemetry, now = Date.now,
     systemPrompt = 'You are a concise contact-centre voice assistant.',
-    maxTokens = 160, historyLimit = 8, autoPciDigits = 19,
+    maxTokens = 160, historyLimit = 8, autoPciDigits = 19, onSecureDigits,
   }) {
     this.callId = callId;
     this.tenantId = tenantId;
@@ -22,7 +22,12 @@ export class VoiceSession {
     this.logger = logger;
     this.now = now;
     this.vad = vad || createVad();
-    this.pci = pci || createPciController({ maxDigits: autoPciDigits });
+    this.pci = pci || createPciController({
+      maxDigits: autoPciDigits,
+      onSecureDigits: onSecureDigits || ((value) => {
+        logger('info', 'pci.digits_discarded', { length: value.length });
+      }),
+    });
     this.telemetry = telemetry || createTelemetry();
     this.systemPrompt = systemPrompt;
     this.maxTokens = maxTokens;
@@ -47,6 +52,10 @@ export class VoiceSession {
   pushAudio(pcm16k) {
     if (!this.started) this.start();
     if (this.state === 'closed') return Promise.resolve();
+    if (this.pci.active) {
+      this.telemetry.inc('pci_audio_suppressed');
+      return Promise.resolve();
+    }
     const event = this.vad.push(pcm16k);
 
     if (event.type === 'speechStart' && this.state === 'speaking') {
@@ -80,6 +89,10 @@ export class VoiceSession {
   }
 
   enterPci(options) {
+    this.abort?.abort();
+    try {
+      this.callControl?.breakAudio?.(this.callId)?.catch?.(() => {});
+    } catch {}
     this.pci.enter(options);
     this.telemetry.inc('pci_entered');
     return this.pci.snapshot();

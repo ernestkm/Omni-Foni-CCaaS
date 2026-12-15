@@ -126,6 +126,54 @@ export function createPostgresApprovalStore({
   };
 }
 
+export function createPgQaStore({ pool } = {}) {
+  if (!pool) throw new Error('pool is required');
+  return {
+    async save({ tenantId, callId, score, grade, rubric }) {
+      requireUuid(tenantId, 'tenantId');
+      if (callId) requireUuid(callId, 'callId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO ai_qa_scores (tenant_id, call_id, score, grade, rubric)
+           VALUES ($1,$2,$3,$4,$5)
+           RETURNING id, tenant_id, call_id, score, grade, created_at`,
+          [tenantId, callId || null, score, grade, rubric],
+        );
+        return rows[0];
+      });
+    },
+    async list(tenantId) {
+      requireUuid(tenantId, 'tenantId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT id, call_id, score, grade, rubric, created_at
+             FROM ai_qa_scores
+            WHERE tenant_id = $1
+            ORDER BY created_at DESC
+            LIMIT 200`,
+          [tenantId],
+        );
+        return rows;
+      });
+    },
+    async getByCall(tenantId, callId) {
+      requireUuid(tenantId, 'tenantId');
+      requireUuid(callId, 'callId');
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT id, call_id, score, grade, rubric, created_at
+             FROM ai_qa_scores
+            WHERE tenant_id = $1 AND call_id = $2
+            ORDER BY created_at DESC
+            LIMIT 1`,
+          [tenantId, callId],
+        );
+        return rows[0] || null;
+      });
+    },
+  };
+}
+
 export function createPgWorkflowEventStore({ pool } = {}) {
   if (!pool) throw new Error('pool is required');
   return {

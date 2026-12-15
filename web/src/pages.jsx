@@ -865,9 +865,26 @@ export function PostCallPage() {
   const [callId, setCallId] = useState(crypto.randomUUID());
   const [transcript, setTranscript] = useState('');
   const [summary, setSummary] = useState(null);
+  const [qa, setQa] = useState(null);
+  const [qaBusy, setQaBusy] = useState(false);
   const [items, setItems] = useState([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+
+  async function runQa() {
+    setQaBusy(true);
+    setError('');
+    setQa(null);
+    try {
+      setQa(await api('/ai/api/agentic/qa', {
+        method: 'POST', body: { callId, transcript },
+      }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setQaBusy(false);
+    }
+  }
 
   async function load() {
     try {
@@ -909,9 +926,18 @@ export function PostCallPage() {
           value={transcript}
           onChange={(e) => setTranscript(e.target.value)}
         />
-        <Button onClick={run} disabled={busy || transcript.trim().length < 10}>
-          {busy ? 'Summarizing' : 'Summarize'}
-        </Button>
+        <div className="row">
+          <Button onClick={run} disabled={busy || transcript.trim().length < 10}>
+            {busy ? 'Summarizing' : 'Summarize'}
+          </Button>
+          <Button
+            kind="tertiary"
+            onClick={runQa}
+            disabled={qaBusy || transcript.trim().length < 10}
+          >
+            {qaBusy ? 'Scoring' : 'Score QA'}
+          </Button>
+        </div>
         <ErrorNote error={error} onClose={() => setError('')} />
         {summary ? (
           <Tile className="approval">
@@ -922,6 +948,25 @@ export function PostCallPage() {
             </div>
             <p>{summary.summary}</p>
             <p className="muted">{summary.nextAction}</p>
+          </Tile>
+        ) : null}
+        {qa ? (
+          <Tile className="approval">
+            <div className="row">
+              <Tag type={qa.score >= 85 ? 'green' : qa.score >= 70 ? 'blue' : 'red'}>
+                {qa.score} · {qa.grade}
+              </Tag>
+              <span>{qa.summary}</span>
+              {qa.pciDetected ? <Tag type="red">PCI exposure</Tag> : null}
+            </div>
+            {qa.checks.map((check) => (
+              <div key={check.id} className="row">
+                <Tag type={check.passed ? 'green' : 'red'}>{check.passed ? 'pass' : 'fail'}</Tag>
+                <strong>{check.label}</strong>
+                <span className="muted">{check.earned}/{check.points}</span>
+                {check.evidence ? <span className="muted">{check.evidence}</span> : null}
+              </div>
+            ))}
           </Tile>
         ) : null}
       </section>

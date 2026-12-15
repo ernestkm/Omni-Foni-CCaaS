@@ -2,7 +2,8 @@ import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import {
   ValidationError, createContextSigner, createLogger, createMetrics, createPool,
-  createRouter, readJson, requireEnum, requireString, requireUuid, sendError, sendJson,
+  createRouter, isUuid, readJson, requireEnum, requireString, requireUuid, sendError,
+  sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createMemoryStore, createPostgresStore } from './store.js';
@@ -47,6 +48,15 @@ export function createConnectorServer({
     return signer.verify(Array.isArray(raw) ? raw[0] : raw);
   }
 
+  async function requireApproval({ body, tool, tenantId }) {
+    const approvalId = body?.approvalId;
+    if (!isUuid(approvalId)) throw new ValidationError('approval required', 403);
+    if (!(await store.verifyApproval({ approvalId, tenantId, tool }))) {
+      throw new ValidationError('approval required', 403);
+    }
+    return approvalId;
+  }
+
   router.get('/healthz', async (req, res) => {
     sendJson(res, 200, { ok: true, service: 'connectors' });
   });
@@ -74,10 +84,14 @@ export function createConnectorServer({
 
   router.post('/tickets', async (req, res) => {
     const caller = await identity(req);
-    const args = envelope(await readJson(req), 'ticket.create');
+    const requestBody = await readJson(req);
+    const args = envelope(requestBody, 'ticket.create');
     const subject = requireString(args.subject, 'subject', { min: 3, max: 200 });
     const body = requireString(args.body, 'body', { max: 5000 });
     const priority = requireEnum(args.priority, 'priority', ['low', 'normal', 'high', 'urgent']);
+    await requireApproval({
+      body: requestBody, tool: 'ticket.create', tenantId: caller.tenantId,
+    });
     const ticket = await store.createTicket({
       tenantId: caller.tenantId, subject, body, priority, createdBy: caller.subject,
     });
@@ -87,9 +101,13 @@ export function createConnectorServer({
 
   router.post('/callbacks', async (req, res) => {
     const caller = await identity(req);
-    const args = envelope(await readJson(req), 'callback.schedule');
+    const requestBody = await readJson(req);
+    const args = envelope(requestBody, 'callback.schedule');
     const contactRef = requireString(args.contactRef, 'contactRef', { min: 3, max: 200 });
     const scheduledAt = parseScheduledAt(args.scheduledAt);
+    await requireApproval({
+      body: requestBody, tool: 'callback.schedule', tenantId: caller.tenantId,
+    });
     const callback = await store.scheduleCallback({
       tenantId: caller.tenantId, contactRef, scheduledAt,
     });
@@ -114,10 +132,14 @@ export function createConnectorServer({
 
   router.post('/dispositions', async (req, res) => {
     const caller = await identity(req);
-    const args = envelope(await readJson(req), 'disposition.write');
+    const requestBody = await readJson(req);
+    const args = envelope(requestBody, 'disposition.write');
     const callId = requireUuid(args.callId, 'callId');
     const sentiment = requireEnum(args.sentiment, 'sentiment', ['positive', 'neutral', 'negative', 'mixed']);
     const summary = requireString(args.summary, 'summary', { min: 3, max: 1000 });
+    await requireApproval({
+      body: requestBody, tool: 'disposition.write', tenantId: caller.tenantId,
+    });
     const disposition = await store.writeDisposition({
       tenantId: caller.tenantId, callId, sentiment, summary,
     });

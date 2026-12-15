@@ -69,7 +69,8 @@ Implemented:
 - Prompt-injection detection, sanitization, and PII redaction.
 - Post-call summary, sentiment, and disposition.
 - AI disclosure prompt with a press-zero human path.
-- PCI digit collection and masking in the voice gateway.
+- PCI DTMF collection, AI suppression, and masking in the voice gateway. A
+  payment-provider handoff is not implemented.
 - Node-RED event intake with token authentication.
 - Browser softphone with registration, hold, and transfer.
 

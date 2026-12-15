@@ -8,6 +8,7 @@ export {
   createPgSummaryStore, createPostgresApprovalStore, createPostgresAuditChain, rowToApproval,
 } from './persistence.js';
 export { POSTCALL_SYSTEM, createPostCallPipeline } from './postcall.js';
+export { scoreTranscript } from './qa.js';
 export {
   chunkDocument, cosineSimilarity, createOllamaEmbed, createPgDocumentStore,
   createPgVectorStore, createRetriever,

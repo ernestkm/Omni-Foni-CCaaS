@@ -22,6 +22,7 @@ export function createHttpToolHandlers({
         tool: name,
         args,
         approved: Boolean(context.approved),
+        approvalId: context.approvalId || null,
       }),
       signal: AbortSignal.timeout(timeoutMs),
     });

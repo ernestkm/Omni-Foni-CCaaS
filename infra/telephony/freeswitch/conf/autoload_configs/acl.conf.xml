@@ -1,0 +1,9 @@
+<configuration name="acl.conf" description="Network Lists">
+  <network-lists>
+    <!-- The reference trunk runs on this host. Add each carrier IP or CIDR
+         before connecting a real trunk. -->
+    <list name="omni_trunk" default="deny">
+      <node type="allow" cidr="$${local_ip_v4}/32"/>
+    </list>
+  </network-lists>
+</configuration>

@@ -7,6 +7,7 @@ import { createMemoryStore } from '../src/store.js';
 const TENANT = '11111111-1111-1111-1111-111111111111';
 const OTHER = '22222222-2222-2222-2222-222222222222';
 const SECRET = 'c'.repeat(40);
+const APPROVAL = '99999999-9999-9999-9999-999999999999';
 const signer = createContextSigner(SECRET);
 
 async function boot() {
@@ -62,8 +63,16 @@ test('tickets are tenant-scoped and validated', async () => {
     });
     assert.equal(bad.status, 400);
 
+    const unapproved = await call(base, '/tickets', context(TENANT), {
+      tool: 'ticket.create',
+      args: { subject: 'Refund request', body: 'Customer was charged twice', priority: 'high' },
+    });
+    assert.equal(unapproved.status, 403);
+
+    store.grantApproval(APPROVAL);
     const good = await call(base, '/tickets', context(TENANT), {
       tool: 'ticket.create',
+      approvalId: APPROVAL,
       args: { subject: 'Refund request', body: 'Customer was charged twice', priority: 'high' },
     });
     assert.equal(good.status, 201);
@@ -93,7 +102,7 @@ test('CRM lookup never crosses tenants', async () => {
 });
 
 test('callbacks require a bounded future timestamp', async () => {
-  const { app, base } = await boot();
+  const { app, store, base } = await boot();
   try {
     assert.throws(() => parseScheduledAt('not a date'), /ISO timestamp/);
     assert.throws(() => parseScheduledAt('2020-01-01T00:00:00Z'), /90 days/);
@@ -102,8 +111,15 @@ test('callbacks require a bounded future timestamp', async () => {
     });
     assert.equal(bad.status, 400);
     const future = new Date(Date.now() + 3600_000).toISOString();
-    const good = await call(base, '/callbacks', context(TENANT), {
+    const unapproved = await call(base, '/callbacks', context(TENANT), {
       tool: 'callback.schedule', args: { contactRef: '+27820000000', scheduledAt: future },
+    });
+    assert.equal(unapproved.status, 403);
+    store.grantApproval(APPROVAL);
+    const good = await call(base, '/callbacks', context(TENANT), {
+      tool: 'callback.schedule',
+      approvalId: APPROVAL,
+      args: { contactRef: '+27820000000', scheduledAt: future },
     });
     assert.equal(good.status, 201);
   } finally {
@@ -137,13 +153,16 @@ test('dispositions upsert by tenant and call', async () => {
   const { app, store, base } = await boot();
   try {
     const callId = '44444444-4444-4444-4444-444444444444';
+    store.grantApproval(APPROVAL);
     const first = await call(base, '/dispositions', context(TENANT), {
       tool: 'disposition.write',
+      approvalId: APPROVAL,
       args: { callId, sentiment: 'negative', summary: 'Duplicate charge' },
     });
     assert.equal(first.status, 200);
     const second = await call(base, '/dispositions', context(TENANT), {
       tool: 'disposition.write',
+      approvalId: APPROVAL,
       args: { callId, sentiment: 'neutral', summary: 'Refund issued' },
     });
     assert.equal(second.status, 200);

@@ -7,8 +7,15 @@ export function createMemoryStore() {
   const callbacks = [];
   const dispositions = [];
   const outboundDeliveries = [];
+  const approvedApprovals = new Set();
   return {
-    contacts, tickets, callbacks, dispositions, outboundDeliveries,
+    contacts, tickets, callbacks, dispositions, outboundDeliveries, approvedApprovals,
+    async verifyApproval({ approvalId }) {
+      return approvedApprovals.has(approvalId);
+    },
+    grantApproval(approvalId) {
+      approvedApprovals.add(approvalId);
+    },
     async saveOutboundDelivery(delivery) {
       const row = {
         id: randomUUID(), ...delivery, status: 'delivered', createdAt: new Date().toISOString(),
@@ -55,6 +62,12 @@ export function createMemoryStore() {
 export function createPostgresStore({ pool } = {}) {
   if (!pool) throw new Error('pool is required');
   return {
+    async verifyApproval({ approvalId, tenantId, tool }) {
+      const { rows } = await pool.query(
+        'SELECT ai_approval_verify($1,$2,$3) AS ok', [approvalId, tenantId, tool],
+      );
+      return Boolean(rows[0]?.ok);
+    },
     async saveOutboundDelivery({ tenantId, messageId, channel, contactRef, body }) {
       return withTenant(pool, tenantId, async (client) => {
         const { rows } = await client.query(

@@ -46,7 +46,7 @@ export function createVoiceGateway({
 } = {}) {
   const contextSigner = createContextSigner(config.contextSecret);
   const sessions = new Map();
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 
   const sttClient = stt || new VoiceStudioAdapterClient({
     baseUrl: config.voiceStudio.url,
@@ -194,6 +194,10 @@ export function createVoiceGateway({
       }
       if (identity.tenantId && !isUuid(identity.tenantId)) {
         return rejectUpgrade(socket, 403, 'Forbidden');
+      }
+      if (sessions.size >= (config.maxSessions || 500)) {
+        metrics.inc('gateway_upgrade_total', { result: 'over_capacity' });
+        return rejectUpgrade(socket, 503, 'Service Unavailable');
       }
       const protocol = url.searchParams.get('protocol') === 'mod_audio_stream'
         ? 'mod_audio_stream' : 'raw';

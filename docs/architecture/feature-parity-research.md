@@ -9,12 +9,65 @@ percent coverage.
 - FusionPBX website: https://www.fusionpbx.com/, accessed 2026-12-15.
 - FusionPBX application inventory: https://github.com/fusionpbx/fusionpbx/tree/master/app,
   accessed 2026-12-15. The `app` directory contains 76 applications.
-- 3CX Contact Center: https://www.3cx.com/contact-center/
-  `[unverified: HTTP 403 on 2026-12-15]`.
-- 3CX Phone System: https://www.3cx.com/phone-system/
-  `[unverified: HTTP 403 on 2026-12-15]`.
-- 3CX AI capability claims below are therefore marked `[unverified]` and must
-  be rechecked against live vendor documentation before a parity commitment.
+- 3CX pages. Direct fetch returned HTTP 403 on 2026-12-15. Content was
+  retrieved with Tavily on 2026-12-15 from these official URLs:
+  - https://www.3cx.com/contact-center
+  - https://www.3cx.com/pbx/ai-features
+  - https://www.3cx.com/pbx/ai-analytics
+  - https://www.3cx.com/phone-system/ai-edition
+  - https://www.3cx.com/pbx/unified-communications
+  - https://www.3cx.com/blog/unified-communications/call-management-wallboard
+  - https://www.3cx.com/blog/releases/ai-set-up
+  - https://www.3cx.com/ordering/pricing/features
+- FusionPBX documentation:
+  https://docs.fusionpbx.com/en/latest/features/features.html and
+  https://docs.fusionpbx.com/en/latest/applications/call_center.html, accessed
+  2026-12-15.
+
+Vendor pages describe marketed capability, not a guarantee of what ships in a
+given edition. Recheck before any parity commitment.
+
+## Verified 3CX capability set (from official pages)
+
+AI:
+
+- AI Receptionist, AI PA, AI Agents, AI Transcription, AI Analytics, and AI
+  Customer Service are all marketed as part of the platform.
+- AI Analytics: sentiment scores across agents, queues, and ring groups,
+  automatic summaries, trend reporting, and BI/analytics integrations.
+- Transcription providers: Google, 3CX, Grok, and OpenAI Whisper, with speaker
+  diarization.
+- AI Agents handle first-line inquiries in voice and chat, transcribe
+  voicemails, summarize calls, and detect sentiment.
+- AI Edition adds advanced reports, real-time dashboards, sentiment tracking,
+  failover, and start/stop recording rights.
+
+Contact center:
+
+- Live chat, WhatsApp, SMS, and Facebook messaging in one inbox.
+- Skill-based routing and queue strategies.
+- Wallboard metrics: busy agents, answered calls, waiting calls, talk time,
+  callbacks, waiting time, and abandoned calls.
+- Switchboard operations, projector display mode, and supervisor messages.
+- CRM integrations such as Salesforce and HubSpot.
+
+Unified communications:
+
+- Business calling and routing, DIDs, extensions, queues.
+- Presence, transfers, video meetings, voicemail, callbacks.
+- Team and customer chat.
+- Microsoft 365, Google Workspace, Microsoft Teams Direct Routing, Power BI,
+  and Grafana integration.
+- Hosted, self-hosted, and on-premise deployment on Windows or Linux.
+
+FusionPBX:
+
+- Call center queues with agent tiers and positions, hold music, time-base
+  scores, maximum wait, abandoned-call handling, announce sounds, and exit
+  keys.
+- Agent login by phone or web, queue import, and BLF queue monitoring.
+- Call recordings, routing, warm and blind transfers, call waiting, DND,
+  follow-me, parking, and the wider 76-app inventory.
 
 FusionPBX app inventory: aastra, access_controls, active_calls,
 active_conferences, algo, avaya, basic_operator_panel, bridges, call_block,
@@ -87,7 +140,7 @@ voicemails, xml_cdr, yealink.
 | CRM activity logging | 3CX | Partial | Write notes on disposition |
 | Agent desktop | 3CX | Partial | Queue state, wrap-up, notes, history |
 | Queue and agent reports | 3CX | Done | Export and historical ranges |
-| QA and call scoring | 3CX `[unverified]` | Missing | LLM rubric plus human review |
+| QA and call scoring | 3CX | Partial | Rule-based rubric shipped; LLM rubric and human calibration next |
 | Predictive or progressive dialer | 3CX | Missing | Consent, pacing, and DNC |
 | Callback dialer | 3CX | Missing | Originate due callbacks |
 | Live chat AI assistant | 3CX | Missing | See section 3 |
@@ -103,8 +156,8 @@ voicemails, xml_cdr, yealink.
 | Call transcription | 3CX | Partial | Streaming STT, speaker labels |
 | Call summary | 3CX | Done | Tenant-specific templates |
 | Sentiment | 3CX | Done | Per-segment sentiment |
-| AI chatbot | 3CX | Missing | Conversational endpoint and UI |
-| Agent assist | 3CX | Missing | Suggested replies with citations |
+| AI chatbot | 3CX | Missing | Customer-facing channel bot. Copilot exists for agents. |
+| Agent assist | 3CX | Partial | Copilot with RAG and tools; no live-call suggestions yet |
 | Knowledge base and RAG | 3CX | Done | Document ACLs and evaluation |
 | Tool calling and approvals | Custom | Done | MCP servers and budgets |
 | Workflow automation | Custom | Done | Node-RED visibility in UI |
@@ -166,3 +219,39 @@ contact-center data. It is basic in telephony breadth, device management,
 omnichannel senders, and the agent desktop. The fastest visible gains are the
 workflow UI, the conversational AI surface, and a branded reporting UI. The
 hardest are carrier integration, media verification, and HA.
+
+## 7. Prioritized implementation backlog
+
+P0, required for a credible contact-center product:
+
+1. Real SIP trunk, DID mapping, and outbound failover.
+2. Agent desktop: queue state, wrap-up, notes, history, and transfer in one view.
+3. Video calling and verified WebRTC media.
+4. Voicemail MWI and mailbox management.
+5. Outbound channel senders for WhatsApp, SMS, and email.
+6. Callback dialer with consent and do-not-call enforcement.
+7. Real-time speech latency: GPU inference or a lighter STT/TTS engine.
+
+P1, required for competitive depth:
+
+8. Live transcription with speaker labels.
+9. Agent assist with live suggestions and citations.
+10. Customer-facing AI chatbot on web chat.
+11. LLM-assisted QA with human calibration.
+12. Wallboard history, per-supervisor filters, and report export.
+13. AI receptionist with streaming speech and multilingual prompts.
+14. More CRM adapters and automatic activity logging.
+15. Teams Direct Routing, Microsoft 365, and Google Workspace.
+16. Provisioning templates and device inventory.
+
+P2, enterprise and scale:
+
+17. Predictive or progressive dialer after consent design.
+18. Workforce management: forecast, schedule, adherence.
+19. Live translation.
+20. High availability and disaster recovery.
+21. SRTP enforcement, mTLS, and a secret manager.
+22. Penetration test and compliance evidence.
+
+The next build should take P0 items in order, starting with the real trunk and
+the agent desktop.

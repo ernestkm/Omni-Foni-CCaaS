@@ -106,6 +106,59 @@ test('PCI mode routes DTMF to the secure sink and never to history', async () =>
   assert.equal(JSON.stringify(session.snapshot()).includes('123'), false);
 });
 
+test('PCI mode suppresses audio and never keeps collected digits', async () => {
+  const secure = [];
+  const session = new VoiceSession({
+    callId: CALL,
+    tenantId: TENANT,
+    stt: { transcribe: async () => ({ text: 'unused' }) },
+    llm: { async *streamChat() {} },
+    tts: { synthesize: async () => Buffer.alloc(0) },
+    vad: fastVad(),
+    autoPciDigits: 4,
+    onSecureDigits: (value) => secure.push(value),
+  });
+  session.enterPci({ reason: 'card' });
+  await session.pushAudio(pcm(2000));
+  assert.equal(session.snapshot().telemetry.counters.pci_audio_suppressed, 1);
+
+  for (const digit of ['4', '2', '4', '2']) {
+    assert.equal(session.onDtmf(digit).masked, true);
+  }
+  assert.deepEqual(secure, ['4242']);
+  assert.equal(JSON.stringify(session.snapshot()).includes('4242'), false);
+});
+
+test('entering PCI aborts an in-flight AI turn and clears playback', async () => {
+  let releaseTts;
+  const ttsGate = new Promise((resolve) => { releaseTts = resolve; });
+  const breaks = [];
+  const outputs = [];
+  const session = new VoiceSession({
+    callId: CALL,
+    tenantId: TENANT,
+    stt: { transcribe: async () => ({ text: 'hello' }) },
+    llm: { async *streamChat() { yield 'This is a long answer that keeps going. '; } },
+    tts: { synthesize: async () => { await ttsGate; return Buffer.from('late-audio'); } },
+    callControl: { breakAudio: async (callId) => { breaks.push(callId); } },
+    output: async (audio) => outputs.push(audio.toString()),
+    vad: fastVad(),
+  });
+  session.start();
+  await session.pushAudio(pcm(2000));
+  await session.pushAudio(pcm(2000));
+  await session.pushAudio(pcm(0));
+  const pending = session.pushAudio(pcm(0));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(session.state, 'speaking');
+
+  session.enterPci({ reason: 'card' });
+  releaseTts();
+  await pending;
+  assert.deepEqual(breaks, [CALL]);
+  assert.deepEqual(outputs, []);
+});
+
 test('failed STT plays the fallback prompt instead of hanging the call', async () => {
   const spoken = [];
   const outputs = [];

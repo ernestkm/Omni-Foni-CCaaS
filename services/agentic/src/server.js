@@ -13,9 +13,10 @@ import { createApprovalStore } from './approvals.js';
 import { createAuditChain } from './audit.js';
 import { createOrchestrator } from './orchestrator.js';
 import {
-  createPgSummaryStore, createPgWorkflowEventStore, createPostgresApprovalStore,
-  createPostgresAuditChain,
+  createPgQaStore, createPgSummaryStore, createPgWorkflowEventStore,
+  createPostgresApprovalStore, createPostgresAuditChain,
 } from './persistence.js';
+import { scoreTranscript } from './qa.js';
 import { createOllamaCompletion, createOllamaPlanner } from './planner.js';
 import { createPostCallPipeline } from './postcall.js';
 import { createHttpToolHandlers } from './tool-handlers.js';
@@ -43,6 +44,7 @@ export function createAgenticServer({
   postCall,
   workflowEvents,
   audit,
+  qaStore,
   resolver,
 } = {}) {
   if (!orchestrator) throw new Error('orchestrator is required');
@@ -61,7 +63,7 @@ export function createAgenticServer({
     res.end(metrics.render());
   });
   router.get('/api/agentic/approvals', async (req, res) => {
-    const identity = await resolve(req);
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     sendJson(res, 200, { approvals: await approvals.pending(identity.tenantId) });
   });
   router.post('/api/agentic/approvals/:id/decide', async (req, res) => {
@@ -79,7 +81,7 @@ export function createAgenticServer({
     sendJson(res, 200, result);
   });
   router.post('/api/agentic/handle', async (req, res) => {
-    const identity = await resolve(req);
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     const body = await readJson(req, { limit: 256 * 1024 });
     const started = Date.now();
     const result = await orchestrator.handle({
@@ -151,6 +153,37 @@ export function createAgenticServer({
         tenantId: identity.tenantId, query: body.query, topK: body.topK,
       }),
     });
+  });
+  router.post('/api/agentic/qa', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const body = await readJson(req, { limit: 512 * 1024 });
+    const callId = body.callId ? requireUuid(body.callId, 'callId') : null;
+    const result = scoreTranscript({ transcript: body.transcript, metadata: body.metadata });
+    const saved = qaStore
+      ? await qaStore.save({
+        tenantId: identity.tenantId,
+        callId,
+        score: result.score,
+        grade: result.grade,
+        rubric: {
+          checks: result.checks, summary: result.summary, pciDetected: result.pciDetected,
+        },
+      })
+      : null;
+    sendJson(res, 200, { ...result, id: saved?.id || null, callId });
+  });
+  router.get('/api/agentic/qa', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!qaStore) throw new ValidationError('QA store unavailable', 503);
+    sendJson(res, 200, { scores: await qaStore.list(identity.tenantId) });
+  });
+  router.get('/api/agentic/qa/:callId', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!qaStore) throw new ValidationError('QA store unavailable', 503);
+    const callId = requireUuid(req.params.callId, 'callId');
+    const score = await qaStore.getByCall(identity.tenantId, callId);
+    if (!score) return sendJson(res, 404, { error: 'not found' });
+    return sendJson(res, 200, score);
   });
   router.post('/api/agentic/post-call', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
@@ -305,8 +338,10 @@ export async function startAgentic(options = {}) {
     })
     : undefined;
   const workflowEvents = pool ? createPgWorkflowEventStore({ pool }) : undefined;
+  const qaStore = pool ? createPgQaStore({ pool }) : undefined;
   const app = createAgenticServer({
-    config, logger, metrics, orchestrator, approvals, knowledge, postCall, workflowEvents, audit,
+    config, logger, metrics, orchestrator, approvals, knowledge, postCall, workflowEvents,
+    audit, qaStore,
   });
   const running = await app.start();
   logger('info', 'agentic.started', { port: running.port, rag: Boolean(retriever) });
