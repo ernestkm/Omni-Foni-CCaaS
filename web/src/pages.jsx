@@ -6,6 +6,7 @@ import {
   Inviter, Registerer, SessionState, UserAgent,
 } from 'sip.js';
 import { api, streamSse } from './api.js';
+import { getToken } from './auth.js';
 
 function ErrorNote({ error, onClose }) {
   if (!error) return null;
@@ -563,6 +564,31 @@ export function PostCallPage() {
   );
 }
 
+function RecordingPlayer({ callId }) {
+  const [url, setUrl] = useState(null);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    try {
+      const token = getToken();
+      const res = await fetch(`/pbx/api/pbx/cdrs/${callId}/recording`, {
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`recording unavailable: ${res.status}`);
+      setUrl(URL.createObjectURL(await res.blob()));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+
+  if (error) return <span className="muted">{error}</span>;
+  if (url) return <audio controls src={url} />;
+  return <Button size="sm" kind="ghost" onClick={load}>Play</Button>;
+}
+
 export function CallHistoryPage() {
   const [cdrs, setCdrs] = useState([]);
   const [error, setError] = useState('');
@@ -590,7 +616,7 @@ export function CallHistoryPage() {
         <thead>
           <tr>
             <th>Started</th><th>Direction</th><th>Caller</th>
-            <th>Destination</th><th>Duration</th><th>Cause</th>
+            <th>Destination</th><th>Duration</th><th>Cause</th><th>Recording</th>
           </tr>
         </thead>
         <tbody>
@@ -602,6 +628,7 @@ export function CallHistoryPage() {
               <td>{cdr.destinationNumber || ''}</td>
               <td>{cdr.durationSeconds || 0}s</td>
               <td>{cdr.hangupCause || ''}</td>
+              <td>{cdr.hasRecording ? <RecordingPlayer callId={cdr.callId} /> : ''}</td>
             </tr>
           ))}
         </tbody>

@@ -90,6 +90,7 @@ export function parseCdrXml(xml) {
     durationSeconds: Math.max(0, Number.parseInt(variable('duration'), 10) || 0),
     billsecSeconds: Math.max(0, Number.parseInt(variable('billsec'), 10) || 0),
     hangupCause: text(variable('hangup_cause'), 60),
+    recordingPath: text(variable('recording_path'), 500),
     tenantId: isUuid(tenantId) ? tenantId : null,
     domain: text(
       variable('sip_invite_domain') || variable('domain_name') || variable('context'),

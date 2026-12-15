@@ -43,4 +43,6 @@ mv "$target/conf.new" "$target/conf"
 cp "$root/infra/telephony/freeswitch/scripts/omni_ai_agent.lua" "$target/scripts/omni_ai_agent.lua"
 chown -R www-data:www-data "$target"
 chmod 750 "$target/conf"
+# The PBX service reads recordings through a read-only mount as a different user.
+chmod 755 "$target/recordings"
 echo "rendered FreeSWITCH config to $target"

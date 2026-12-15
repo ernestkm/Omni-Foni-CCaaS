@@ -34,6 +34,9 @@ export function createMemoryStore() {
         .filter((row) => row.tenantId === tenantId)
         .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
     },
+    async getCdr({ tenantId, callId }) {
+      return cdrs.find((row) => row.tenantId === tenantId && row.callId === callId) || null;
+    },
     async tenantForDomain(domain) {
       return domains.find((row) => row.name === domain)?.tenantId || null;
     },
@@ -343,8 +346,9 @@ export function createPostgresStore({ pool } = {}) {
         const { rows } = await client.query(
           `INSERT INTO pbx_cdr
              (tenant_id, call_id, domain_name, direction, caller_number, destination_number,
-              started_at, answered_at, ended_at, duration_seconds, billsec_seconds, hangup_cause)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+              started_at, answered_at, ended_at, duration_seconds, billsec_seconds,
+              hangup_cause, recording_path)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
            ON CONFLICT (tenant_id, call_id) DO UPDATE
              SET domain_name = EXCLUDED.domain_name,
                  direction = EXCLUDED.direction,
@@ -355,12 +359,13 @@ export function createPostgresStore({ pool } = {}) {
                  ended_at = EXCLUDED.ended_at,
                  duration_seconds = EXCLUDED.duration_seconds,
                  billsec_seconds = EXCLUDED.billsec_seconds,
-                 hangup_cause = EXCLUDED.hangup_cause
+                 hangup_cause = EXCLUDED.hangup_cause,
+                 recording_path = EXCLUDED.recording_path
            RETURNING *`,
           [
             cdr.tenantId, cdr.callId, cdr.domain, cdr.direction, cdr.callerNumber,
             cdr.destinationNumber, cdr.startedAt, cdr.answeredAt, cdr.endedAt,
-            cdr.durationSeconds, cdr.billsecSeconds, cdr.hangupCause,
+            cdr.durationSeconds, cdr.billsecSeconds, cdr.hangupCause, cdr.recordingPath,
           ],
         );
         return rows[0];
@@ -371,7 +376,7 @@ export function createPostgresStore({ pool } = {}) {
         const { rows } = await client.query(
           `SELECT id, call_id, domain_name, direction, caller_number, destination_number,
                   started_at, answered_at, ended_at, duration_seconds, billsec_seconds,
-                  hangup_cause, created_at
+                  hangup_cause, recording_path, created_at
              FROM pbx_cdr
             WHERE tenant_id = $1
             ORDER BY started_at DESC NULLS LAST
@@ -379,6 +384,15 @@ export function createPostgresStore({ pool } = {}) {
           [tenantId],
         );
         return rows;
+      });
+    },
+    async getCdr({ tenantId, callId }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          'SELECT * FROM pbx_cdr WHERE tenant_id = $1 AND call_id = $2',
+          [tenantId, callId],
+        );
+        return rows[0] || null;
       });
     },
     async tenantForDomain(domain) {

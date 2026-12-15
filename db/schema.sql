@@ -575,6 +575,7 @@ CREATE TABLE IF NOT EXISTS pbx_cdr (
   duration_seconds integer NOT NULL DEFAULT 0,
   billsec_seconds integer NOT NULL DEFAULT 0,
   hangup_cause text,
+  recording_path text,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tenant_id, call_id)
 );

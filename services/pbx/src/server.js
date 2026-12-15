@@ -12,6 +12,7 @@ import {
   a1Hash, emptyDocument, renderDialplan, renderDirectory,
 } from './xml.js';
 import { describeCdrXml, parseCdrXml } from './cdr.js';
+import { openRecording } from './recordings.js';
 
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
 const CONTEXT_RE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -251,8 +252,24 @@ export function createPbxServer({
         durationSeconds: row.durationSeconds ?? row.duration_seconds,
         billsecSeconds: row.billsecSeconds ?? row.billsec_seconds,
         hangupCause: row.hangupCause ?? row.hangup_cause,
+        hasRecording: Boolean(row.recordingPath ?? row.recording_path),
       })),
     });
+  });
+
+  router.get('/api/pbx/cdrs/:callId/recording', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const callId = requireUuid(req.params.callId, 'callId');
+    const cdr = await store.getCdr({ tenantId: identity.tenantId, callId });
+    if (!cdr) throw new ValidationError('call not found', 404);
+    const recording = await openRecording(config.recordingsDir, callId);
+    res.writeHead(200, {
+      'content-type': 'audio/wav',
+      'content-length': recording.size,
+      'content-disposition': `inline; filename="${callId}.wav"`,
+      'x-content-type-options': 'nosniff',
+    });
+    recording.stream().pipe(res);
   });
 
   router.post('/xml/cdr', async (req, res) => {
@@ -333,6 +350,7 @@ export function createPbxServer({
     }
     return renderDialplan({
       context, extensions: matches, ringGroups, ivrs,
+      recordingsDir: config.recordingsDir, recordCalls: config.recordCalls,
     });
   }
 

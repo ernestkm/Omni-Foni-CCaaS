@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createContextSigner } from '@omni/shared';
 import { a1Hash, renderDialplan, renderDirectory } from '../src/xml.js';
 import { createMemoryStore } from '../src/store.js';
 import { createPbxServer } from '../src/server.js';
 import { parseCdrXml } from '../src/cdr.js';
+import { resolveRecordingPath } from '../src/recordings.js';
 
 const TENANT = '11111111-1111-1111-1111-111111111111';
 const OTHER = '22222222-2222-2222-2222-222222222222';
@@ -30,12 +34,13 @@ const CDR_XML = `<cdr core-uuid="core" switchname="test">
   </variables>
 </cdr>`;
 
-async function boot() {
+async function boot(overrides = {}) {
   const store = createMemoryStore();
   const app = createPbxServer({
     config: {
       contextSecret: SECRET, xmlCurlToken: XML_TOKEN, bindHost: '127.0.0.1',
-      port: 0, logLevel: 'error', oidc: {},
+      port: 0, logLevel: 'error', oidc: {}, recordingsDir: '/tmp/omni-no-recordings',
+      recordCalls: false, ...overrides,
     },
     store,
     logger: () => {},
@@ -274,6 +279,43 @@ test('CDR webhook stores tenant-attributed calls and lists them by tenant', asyn
     assert.deepEqual(foreign.json.cdrs, []);
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
+  }
+});
+
+test('recording playback is tenant-scoped and path-safe', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'omni-recordings-'));
+  await writeFile(join(dir, `${CALL}.wav`), Buffer.from('RIFFdata'));
+  const { app, base } = await boot({ recordingsDir: dir });
+  try {
+    await jsonCall(base, 'POST', '/api/pbx/domains', context(TENANT, ['admin']), {
+      name: 'pbx.omni.local',
+    });
+    await fetch(`${base}/xml/cdr?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ cdr: CDR_XML }),
+    });
+    const agent = context(TENANT, ['agent']);
+    const unauth = await fetch(`${base}/api/pbx/cdrs/${CALL}/recording`);
+    assert.equal(unauth.status, 401);
+
+    const own = await fetch(`${base}/api/pbx/cdrs/${CALL}/recording`, {
+      headers: { 'x-omni-context': agent },
+    });
+    assert.equal(own.status, 200);
+    assert.equal(own.headers.get('content-type'), 'audio/wav');
+    assert.equal(await own.text(), 'RIFFdata');
+
+    const foreign = await fetch(`${base}/api/pbx/cdrs/${CALL}/recording`, {
+      headers: { 'x-omni-context': context(OTHER, ['agent']) },
+    });
+    assert.equal(foreign.status, 404);
+
+    assert.throws(() => resolveRecordingPath(dir, '..'), /callId/);
+    assert.equal(resolveRecordingPath(dir, CALL), join(dir, `${CALL}.wav`));
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
   }
 });
 

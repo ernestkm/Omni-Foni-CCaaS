@@ -39,14 +39,23 @@ ${entries}
 `;
 }
 
+function recordingActions(recordingsDir, recordCalls, indent = '        ') {
+  if (!recordCalls || !recordingsDir) return '';
+  const target = `${escapeXml(recordingsDir.replace(/\/$/, ''))}/\${uuid}.wav`;
+  return `${indent}<action application="set" data="recording_path=${target}"/>
+${indent}<action application="record_session" data="${target}"/>
+`;
+}
+
 export function renderDialplan({
   context = 'default', extensions = [], ringGroups = [], ivrs = [],
+  recordingsDir, recordCalls = false,
 }) {
   const extensionEntries = extensions.map((extension) => `    <extension name="pbx-${escapeXml(extension.extension)}">
       <condition field="destination_number" expression="^${escapeXml(extension.extension)}$">
         <action application="set" data="dialed_extension=${escapeXml(extension.extension)}"/>
         <action application="set" data="domain_name=${escapeXml(extension.domainName)}"/>
-        <action application="bridge" data="user/${escapeXml(extension.extension)}@${escapeXml(extension.domainName)}"/>
+${recordingActions(recordingsDir, recordCalls)}        <action application="bridge" data="user/${escapeXml(extension.extension)}@${escapeXml(extension.domainName)}"/>
       </condition>
     </extension>`).join('\n');
   const ringEntries = ringGroups.map((group) => {
@@ -57,7 +66,7 @@ export function renderDialplan({
     return `    <extension name="pbx-ring-${escapeXml(group.number)}">
       <condition field="destination_number" expression="^${escapeXml(group.number)}$">
         <action application="set" data="ring_group=${escapeXml(group.number)}"/>
-        <action application="bridge" data="{ignore_early_media=true}${legs}"/>
+${recordingActions(recordingsDir, recordCalls)}        <action application="bridge" data="{ignore_early_media=true}${legs}"/>
       </condition>
     </extension>`;
   }).join('\n');
@@ -73,7 +82,7 @@ export function renderDialplan({
       <condition field="destination_number" expression="^${escapeXml(ivr.number)}$">
         <action application="answer"/>
         <action application="sleep" data="300"/>
-        <action application="play_and_get_digits" data="1 1 ${tries} ${timeout} # ${escapeXml(ivr.greeting)} tone_stream://%(200,0,400) ivr_digit ^[0-9*#]$"/>
+${recordingActions(recordingsDir, recordCalls)}        <action application="play_and_get_digits" data="1 1 ${tries} ${timeout} # ${escapeXml(ivr.greeting)} tone_stream://%(200,0,400) ivr_digit ^[0-9*#]$"/>
         <action application="execute_extension" data="ivr-${escapeXml(ivr.number)}-\${ivr_digit} XML default"/>
         <action application="hangup" data="NORMAL_CLEARING"/>
       </condition>

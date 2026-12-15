@@ -1,4 +1,4 @@
-import { readInt, readString } from '@omni/shared';
+import { readBool, readInt, readString } from '@omni/shared';
 
 export function loadConfig(env = process.env) {
   const production = String(env.NODE_ENV || '').toLowerCase() === 'production';
@@ -25,6 +25,10 @@ export function loadConfig(env = process.env) {
       audience: readString(env, 'KEYCLOAK_AUDIENCE', { fallback: 'ccaas-spa' }),
     },
     databaseUrl: readString(env, 'DATABASE_URL', { fallback: undefined }),
+    recordingsDir: readString(env, 'RECORDINGS_DIR', {
+      fallback: '/opt/omni/freeswitch/recordings',
+    }),
+    recordCalls: readBool(env, 'RECORD_CALLS', false),
     logLevel: readString(env, 'LOG_LEVEL', { fallback: 'info' }),
   };
 }
