@@ -90,8 +90,8 @@ test('telemetry reports percentiles without unbounded growth', () => {
 
 test('call control builds validated ESL commands and rejects injection', () => {
   assert.equal(buildEslCommand('break', CALL), `uuid_break ${CALL} all`);
-  assert.equal(buildEslCommand('transfer', CALL, { target: '1000' }), `uuid_transfer ${CALL} 1000 inline`);
-  assert.equal(buildEslCommand('queue', CALL, { queue: 'sales' }), `uuid_transfer ${CALL} queue_sales inline`);
+  assert.equal(buildEslCommand('transfer', CALL, { target: '1000' }), `uuid_transfer ${CALL} 1000 XML default`);
+  assert.equal(buildEslCommand('queue', CALL, { queue: 'sales' }), `uuid_transfer ${CALL} queue_sales XML default`);
   assert.throws(() => buildEslCommand('transfer', CALL, { target: '1000; uuid_kill x' }), /dial target/);
   assert.throws(() => buildEslCommand('hangup', CALL, { cause: 'DROP TABLE' }), /cause/);
   assert.throws(() => buildEslCommand('break', 'not-a-uuid'), /callId/);
@@ -108,7 +108,7 @@ test('call control sends the command through ESL', async () => {
   const control = createCallControl({ esl: { api: async (command) => { commands.push(command); return { ok: true }; } } });
   const result = await control.transfer(CALL, '2000');
   assert.equal(result.ok, true);
-  assert.deepEqual(commands, [`uuid_transfer ${CALL} 2000 inline`]);
+  assert.deepEqual(commands, [`uuid_transfer ${CALL} 2000 XML default`]);
 });
 
 test('ESL parser handles split headers, command replies, and event bodies', () => {

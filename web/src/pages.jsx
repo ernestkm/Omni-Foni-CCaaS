@@ -199,6 +199,70 @@ export function InboxPage() {
   );
 }
 
+export function SupervisorDashboardPage() {
+  const [snapshot, setSnapshot] = useState(null);
+  const [calls, setCalls] = useState([]);
+  const [approvals, setApprovals] = useState([]);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    const [wall, active, pending] = await Promise.allSettled([
+      api('/platform/wallboard/snapshot'),
+      api('/platform/api/calls/active'),
+      api('/ai/api/agentic/approvals'),
+    ]);
+    if (wall.status === 'fulfilled') setSnapshot(wall.value);
+    if (active.status === 'fulfilled') setCalls(active.value.calls || []);
+    if (pending.status === 'fulfilled') setApprovals(pending.value.approvals || []);
+    const failure = [wall, active, pending].find((result) => result.status === 'rejected');
+    if (failure) setError(failure.reason.message);
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <div className="stack">
+      <div className="row">
+        <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+      </div>
+      <ErrorNote error={error} onClose={() => setError('')} />
+      <div className="stats">
+        <Tile><span className="stat">{snapshot?.waiting ?? 0}</span><span>Waiting</span></Tile>
+        <Tile><span className="stat">{snapshot?.available_agents ?? 0}</span><span>Available agents</span></Tile>
+        <Tile><span className="stat">{snapshot?.busy_agents ?? 0}</span><span>Busy agents</span></Tile>
+        <Tile><span className="stat">{calls.length}</span><span>Active calls</span></Tile>
+        <Tile><span className="stat">{approvals.length}</span><span>Pending approvals</span></Tile>
+        <Tile><span className="stat">{snapshot?.sla_alerts ?? 0}</span><span>SLA alerts</span></Tile>
+      </div>
+      <div className="split">
+        <section className="panel">
+          <h2>Queues</h2>
+          {(snapshot?.queues || []).map((queue) => (
+            <Tile key={queue.id} className="queue">
+              <strong>{queue.name}</strong>
+              <Tag type="blue">{queue.strategy}</Tag>
+              <span>{queue.waiting} waiting</span>
+            </Tile>
+          ))}
+          {(snapshot?.queues || []).length === 0 ? <p className="muted">No queues.</p> : null}
+        </section>
+        <section className="panel">
+          <h2>Pending approvals</h2>
+          {approvals.map((approval) => (
+            <Tile key={approval.id} className="queue">
+              <strong>{approval.tool}</strong>
+              <Tag type="red">{approval.risk}</Tag>
+              <span className="muted">{approval.reason}</span>
+            </Tile>
+          ))}
+          {approvals.length === 0 ? <p className="muted">No pending approvals.</p> : null}
+        </section>
+      </div>
+    </div>
+  );
+}
+
 export function WallboardPage() {
   const [snapshot, setSnapshot] = useState(null);
   const [events, setEvents] = useState([]);
@@ -266,6 +330,13 @@ export function QueuesPage() {
   const [reservation, setReservation] = useState(null);
   const [supervisorCallId, setSupervisorCallId] = useState('');
   const [superviseReason, setSuperviseReason] = useState('');
+  const [transferTarget, setTransferTarget] = useState('');
+  const [queueName, setQueueName] = useState('');
+  const [queueChannel, setQueueChannel] = useState('voice');
+  const [queueStrategy, setQueueStrategy] = useState('longest_idle');
+  const [agentName, setAgentName] = useState('');
+  const [agentSip, setAgentSip] = useState('');
+  const [agentCapacity, setAgentCapacity] = useState('1');
   const [error, setError] = useState('');
   const [callsError, setCallsError] = useState('');
 
@@ -327,10 +398,43 @@ export function QueuesPage() {
     }
   }
 
-  async function control(call, action) {
+  async function createQueue() {
+    try {
+      await api('/platform/api/queues', {
+        method: 'POST',
+        body: { name: queueName, channel: queueChannel, strategy: queueStrategy },
+      });
+      setQueueName('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function createAgent() {
+    try {
+      await api('/platform/api/agents', {
+        method: 'POST',
+        body: {
+          name: agentName,
+          sipExtension: agentSip,
+          channels: ['voice', 'chat'],
+          capacity: Number(agentCapacity) || 1,
+          status: 'offline',
+        },
+      });
+      setAgentName('');
+      setAgentSip('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function control(call, action, extra = {}) {
     try {
       await api(`/platform/api/calls/${call.uuid}/control`, {
-        method: 'POST', body: { action },
+        method: 'POST', body: { action, ...extra },
       });
       await loadCalls();
     } catch (err) {
@@ -377,6 +481,12 @@ export function QueuesPage() {
             value={superviseReason}
             onChange={(event) => setSuperviseReason(event.target.value)}
           />
+          <TextInput
+            id="transfer-target"
+            labelText="Transfer target"
+            value={transferTarget}
+            onChange={(event) => setTransferTarget(event.target.value)}
+          />
         </div>
         <ErrorNote error={callsError} onClose={() => setCallsError('')} />
         {calls.length === 0 ? <p className="muted">No active calls.</p> : (
@@ -395,6 +505,14 @@ export function QueuesPage() {
                   <td>
                     <div className="row">
                       <Button size="sm" kind="tertiary" onClick={() => control(call, 'hold')}>Hold</Button>
+                      <Button
+                        size="sm"
+                        kind="ghost"
+                        disabled={!transferTarget.trim()}
+                        onClick={() => control(call, 'transfer', { target: transferTarget })}
+                      >
+                        Transfer
+                      </Button>
                       <Button size="sm" kind="danger" onClick={() => control(call, 'hangup')}>Hang up</Button>
                       {['listen', 'whisper', 'barge'].map((mode) => (
                         <Button
@@ -418,6 +536,41 @@ export function QueuesPage() {
       <div className="split">
         <section className="panel">
           <h2>Queues</h2>
+          <div className="row">
+            <TextInput
+              id="queue-name"
+              labelText="New queue"
+              value={queueName}
+              onChange={(event) => setQueueName(event.target.value)}
+            />
+            <label className="field">
+              <span>Channel</span>
+              <select
+                className="cds--select-input"
+                value={queueChannel}
+                onChange={(event) => setQueueChannel(event.target.value)}
+              >
+                {['voice', 'chat', 'email', 'whatsapp', 'sms'].map((channel) => (
+                  <option key={channel} value={channel}>{channel}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Strategy</span>
+              <select
+                className="cds--select-input"
+                value={queueStrategy}
+                onChange={(event) => setQueueStrategy(event.target.value)}
+              >
+                {['longest_idle', 'round_robin', 'skill'].map((strategy) => (
+                  <option key={strategy} value={strategy}>{strategy}</option>
+                ))}
+              </select>
+            </label>
+            <Button size="sm" onClick={createQueue} disabled={!queueName.trim()}>
+              Create queue
+            </Button>
+          </div>
           {queues.map((queue) => (
             <Tile key={queue.id} className="queue">
               <strong>{queue.name}</strong>
@@ -430,6 +583,29 @@ export function QueuesPage() {
         </section>
         <section className="panel">
           <h2>Agents</h2>
+          <div className="row">
+            <TextInput
+              id="agent-name"
+              labelText="New agent"
+              value={agentName}
+              onChange={(event) => setAgentName(event.target.value)}
+            />
+            <TextInput
+              id="agent-sip"
+              labelText="SIP extension"
+              value={agentSip}
+              onChange={(event) => setAgentSip(event.target.value)}
+            />
+            <TextInput
+              id="agent-capacity"
+              labelText="Capacity"
+              value={agentCapacity}
+              onChange={(event) => setAgentCapacity(event.target.value)}
+            />
+            <Button size="sm" onClick={createAgent} disabled={!agentName.trim()}>
+              Create agent
+            </Button>
+          </div>
           {agents.map((agent) => (
             <Tile key={agent.id} className="queue">
               <strong>{agent.name || agent.id.slice(0, 8)}</strong>

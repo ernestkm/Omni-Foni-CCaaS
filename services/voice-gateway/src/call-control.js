@@ -25,9 +25,9 @@ export function buildEslCommand(action, callId, args = {}) {
     case 'hold':
       return `uuid_hold ${callId}${args.on === false ? ' off' : ''}`;
     case 'transfer':
-      return `uuid_transfer ${callId} ${validateDialTarget(args.target)} inline`;
+      return `uuid_transfer ${callId} ${validateDialTarget(args.target)} XML default`;
     case 'queue':
-      return `uuid_transfer ${callId} queue_${validateDialTarget(args.queue)} inline`;
+      return `uuid_transfer ${callId} queue_${validateDialTarget(args.queue)} XML default`;
     default:
       throw new ValidationError('unsupported call control action');
   }
