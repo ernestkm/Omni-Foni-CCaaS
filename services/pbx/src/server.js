@@ -435,6 +435,12 @@ export function createPbxServer({
   async function dialplan(req) {
     const params = await xmlRequest(req, new URL(req.url, 'http://internal'));
     const context = params.get('context') || 'default';
+    const renderOptions = {
+      recordingsDir: config.recordingsDir,
+      recordCalls: config.recordCalls,
+      promptsDir: config.promptsDir,
+      humanFallback: config.humanFallback,
+    };
     const destination = params.get('Caller-Destination-Number') || params.get('destination_number') || '';
     logger('debug', 'pbx.xml_dialplan', {
       context, destination, keys: [...params.keys()].slice(0, 50),
@@ -450,11 +456,10 @@ export function createPbxServer({
     if (matches.length === 0 && ringGroups.length === 0 && ivrs.length === 0
       && conferences.length === 0) {
       // An empty context lets static dialplan extensions still match.
-      return renderDialplan({ context });
+      return renderDialplan({ context, ...renderOptions });
     }
     return renderDialplan({
-      context, extensions: matches, ringGroups, ivrs, conferences,
-      recordingsDir: config.recordingsDir, recordCalls: config.recordCalls,
+      context, extensions: matches, ringGroups, ivrs, conferences, ...renderOptions,
     });
   }
 

@@ -86,6 +86,8 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
   assert.match(dialplan, /bridge/);
   assert.match(dialplan, /user\/1000@pbx\.omni\.local/);
   assert.match(dialplan, /application="voicemail"/);
+  assert.match(dialplan, /ai-disclosure\.wav/);
+  assert.match(dialplan, /system-disclosure-human/);
 
   const ring = renderDialplan({
     context: 'default',

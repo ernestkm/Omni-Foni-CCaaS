@@ -35,6 +35,10 @@ export function loadConfig(env = process.env) {
       fallback: production ? undefined : '0'.repeat(64), min: 64, max: 64,
     }),
     recordCalls: readBool(env, 'RECORD_CALLS', false),
+    promptsDir: readString(env, 'PROMPTS_DIR', { fallback: '/opt/omni/freeswitch/prompts' }),
+    humanFallback: readString(env, 'HUMAN_FALLBACK', {
+      fallback: '7000', pattern: /^[0-9*#]{1,20}$/,
+    }),
     logLevel: readString(env, 'LOG_LEVEL', { fallback: 'info' }),
   };
 }

@@ -217,6 +217,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       RECORDINGS_DIR: /opt/omni/freeswitch/recordings
       VOICEMAIL_STORAGE_DIR: /opt/omni/freeswitch/storage/voicemail
+      PROMPTS_DIR: /opt/omni/freeswitch/prompts
+      HUMAN_FALLBACK: ${HUMAN_FALLBACK:-7000}
       RECORD_CALLS: ${RECORD_CALLS:-false}
       PBX_SECRET_KEY: ${PBX_SECRET_KEY:-}
       KEYCLOAK_ISSUER: ${KEYCLOAK_ISSUER:-}

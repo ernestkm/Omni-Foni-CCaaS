@@ -49,7 +49,9 @@ ${indent}<action application="record_session" data="${target}"/>
 `;
 }
 
-function systemExtensions(context) {
+function systemExtensions(context, {
+  promptsDir = '/opt/omni/freeswitch/prompts', humanFallback = '7000',
+} = {}) {
   if (context === 'public') {
     return `    <extension name="system-public-inbound">
       <condition field="destination_number" expression="^(\\d+)$">
@@ -79,14 +81,22 @@ function systemExtensions(context) {
     <extension name="system-ai-receptionist">
       <condition field="destination_number" expression="^8\\d{3}$">
         <action application="answer"/>
+        <action application="playback" data="${escapeXml(promptsDir)}/ai-disclosure.wav"/>
+        <action application="play_and_get_digits" data="1 1 1 5000 # silence_stream://250 silence_stream://250 disclosure_digit ^0$"/>
+        <action application="execute_extension" data="disclosure-0 XML default"/>
         <action application="lua" data="omni_ai_agent.lua"/>
+      </condition>
+    </extension>
+    <extension name="system-disclosure-human">
+      <condition field="destination_number" expression="^disclosure-0$">
+        <action application="transfer" data="${escapeXml(humanFallback)} XML default"/>
       </condition>
     </extension>`;
 }
 
 export function renderDialplan({
   context = 'default', extensions = [], ringGroups = [], ivrs = [], conferences = [],
-  recordingsDir, recordCalls = false,
+  recordingsDir, recordCalls = false, promptsDir, humanFallback,
 }) {
   const extensionEntries = extensions.map((extension) => `    <extension name="pbx-${escapeXml(extension.extension)}">
       <condition field="destination_number" expression="^${escapeXml(extension.extension)}$">
@@ -135,7 +145,8 @@ ${optionEntries}`;
       </condition>
     </extension>`).join('\n');
   const entries = [
-    systemExtensions(context), extensionEntries, ringEntries, ivrEntries, conferenceEntries,
+    systemExtensions(context, { promptsDir, humanFallback }),
+    extensionEntries, ringEntries, ivrEntries, conferenceEntries,
   ].filter(Boolean).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <document type="freeswitch/xml">
