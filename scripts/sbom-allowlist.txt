@@ -1,0 +1,32 @@
+# Reviewed SBOM license exceptions. See docs/architecture/sbom-review.md.
+# Our own packages and built images (AGPL-3.0-only).
+.
+@omni/agentic
+@omni/connectors
+@omni/contact-center
+@omni/pbx
+@omni/shared
+@omni/voice-gateway
+@omni/voice-studio-adapter
+@omni/web
+omni-voice-agentic
+# GitHub Actions references are not distributed packages.
+actions/checkout
+actions/setup-node
+# Alpine base OS utilities: separate, unmodified processes (mere aggregation).
+alpine-baselayout
+alpine-baselayout-data
+apk-tools
+busybox
+busybox-binsh
+scanelf
+ssl_client
+musl-utils
+# Runtime libraries under the GCC runtime exception.
+libgcc
+libstdc++
+# Data and metadata packages.
+spdx-exceptions
+qrcode-terminal
+# Node.js is MIT; syft could not read its license metadata.
+node
