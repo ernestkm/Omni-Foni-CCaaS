@@ -18,11 +18,13 @@ export function renderDirectory({ domain, context = 'default', users = [] }) {
   const entries = users.map((user) => `      <user id="${escapeXml(user.extension)}">
         <params>
           <param name="a1-hash" value="${escapeXml(user.a1Hash)}"/>
+          ${user.vmPin ? `<param name="vm-password" value="${escapeXml(user.vmPin)}"/>` : ''}
         </params>
         <variables>
           <variable name="user_context" value="${escapeXml(user.context || context)}"/>
           <variable name="effective_caller_id_number" value="${escapeXml(user.extension)}"/>
           <variable name="effective_caller_id_name" value="${escapeXml(user.displayName)}"/>
+          ${user.vmPin ? '<variable name="vm-enabled" value="true"/>' : ''}
         </variables>
       </user>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -55,7 +57,9 @@ export function renderDialplan({
       <condition field="destination_number" expression="^${escapeXml(extension.extension)}$">
         <action application="set" data="dialed_extension=${escapeXml(extension.extension)}"/>
         <action application="set" data="domain_name=${escapeXml(extension.domainName)}"/>
-${recordingActions(recordingsDir, recordCalls)}        <action application="bridge" data="user/${escapeXml(extension.extension)}@${escapeXml(extension.domainName)}"/>
+${recordingActions(recordingsDir, recordCalls)}        <action application="set" data="continue_on_fail=true"/>
+        <action application="bridge" data="user/${escapeXml(extension.extension)}@${escapeXml(extension.domainName)}"/>
+        <action application="voicemail" data="default \${domain_name} \${dialed_extension}"/>
       </condition>
     </extension>`).join('\n');
   const ringEntries = ringGroups.map((group) => {

@@ -4,3 +4,4 @@ export { createMemoryStore, createPostgresStore } from './store.js';
 export { createPbxServer, publicExtension, startPbx } from './server.js';
 export { parseCdrXml } from './cdr.js';
 export { openRecording, resolveRecordingPath } from './recordings.js';
+export { decryptSecret, encryptSecret } from './crypto.js';

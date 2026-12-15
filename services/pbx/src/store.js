@@ -9,6 +9,7 @@ export function createMemoryStore() {
   const ivrMenus = [];
   const ivrOptions = [];
   const cdrs = [];
+  const voicemailBoxes = [];
   return {
     domains,
     extensions,
@@ -17,6 +18,36 @@ export function createMemoryStore() {
     ivrMenus,
     ivrOptions,
     cdrs,
+    voicemailBoxes,
+    async createVoicemailBox({ tenantId, domainId, extension, pinEncrypted }) {
+      const domain = domains.find((row) => row.id === domainId && row.tenantId === tenantId);
+      if (!domain) throw new ValidationError('domain not found', 404);
+      if (voicemailBoxes.some((row) => row.domainId === domainId && row.extension === extension)) {
+        throw new ValidationError('voicemail box already exists', 409);
+      }
+      const row = {
+        id: randomUUID(), tenantId, domainId, extension, pinEncrypted,
+        enabled: true, createdAt: new Date().toISOString(),
+      };
+      voicemailBoxes.push(row);
+      return row;
+    },
+    async listVoicemailBoxes(tenantId) {
+      return voicemailBoxes
+        .filter((row) => row.tenantId === tenantId)
+        .map((row) => ({
+          ...row,
+          domain: domains.find((domain) => domain.id === row.domainId)?.name || '',
+        }));
+    },
+    async voicemailLookup({ domain, extension }) {
+      const found = domains.find((row) => row.name === domain);
+      if (!found) return null;
+      const box = voicemailBoxes.find((row) => (
+        row.domainId === found.id && row.extension === extension && row.enabled
+      ));
+      return box ? { pinEncrypted: box.pinEncrypted, enabled: box.enabled } : null;
+    },
     async saveCdr(cdr) {
       const existing = cdrs.find((row) => (
         row.tenantId === cdr.tenantId && row.callId === cdr.callId
@@ -400,6 +431,36 @@ export function createPostgresStore({ pool } = {}) {
         'SELECT pbx_tenant_for_domain($1) AS tenant_id', [domain],
       );
       return rows[0]?.tenant_id || null;
+    },
+    async createVoicemailBox({ tenantId, domainId, extension, pinEncrypted }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO pbx_voicemail_boxes (tenant_id, domain_id, extension, pin_encrypted)
+           VALUES ($1,$2,$3,$4) RETURNING *`,
+          [tenantId, domainId, extension, pinEncrypted],
+        );
+        return rows[0];
+      });
+    },
+    async listVoicemailBoxes(tenantId) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT v.id, v.domain_id, v.extension, v.enabled, v.created_at, d.name AS domain
+             FROM pbx_voicemail_boxes v
+             JOIN pbx_domains d ON d.id = v.domain_id
+            WHERE v.tenant_id = $1
+            ORDER BY d.name, v.extension`,
+          [tenantId],
+        );
+        return rows;
+      });
+    },
+    async voicemailLookup({ domain, extension }) {
+      const { rows } = await pool.query(
+        'SELECT * FROM pbx_voicemail_lookup($1,$2)', [domain, extension],
+      );
+      const row = rows[0];
+      return row ? { pinEncrypted: row.pin_encrypted, enabled: row.enabled } : null;
     },
     async directoryLookup({ domain, extension }) {
       const { rows } = await pool.query(

@@ -1,0 +1,15 @@
+<configuration name="voicemail.conf" description="Voicemail">
+  <settings>
+    <param name="storage-dir" value="$${storage_dir}/voicemail"/>
+    <param name="max-msg-len" value="300"/>
+    <param name="min-msg-len" value="3"/>
+    <param name="max-retries" value="3"/>
+    <param name="digit-timeout" value="5000"/>
+  </settings>
+  <profiles>
+    <profile name="default">
+      <param name="name" value="Omni-Foni Voicemail"/>
+      <param name="email-from" value="voicemail@localhost"/>
+    </profile>
+  </profiles>
+</configuration>

@@ -10,6 +10,7 @@ import { createMemoryStore } from '../src/store.js';
 import { createPbxServer } from '../src/server.js';
 import { parseCdrXml } from '../src/cdr.js';
 import { resolveRecordingPath } from '../src/recordings.js';
+import { decryptSecret, encryptSecret } from '../src/crypto.js';
 
 const TENANT = '11111111-1111-1111-1111-111111111111';
 const OTHER = '22222222-2222-2222-2222-222222222222';
@@ -83,6 +84,7 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
   });
   assert.match(dialplan, /bridge/);
   assert.match(dialplan, /user\/1000@pbx\.omni\.local/);
+  assert.match(dialplan, /application="voicemail"/);
 
   const ring = renderDialplan({
     context: 'default',
@@ -316,6 +318,45 @@ test('recording playback is tenant-scoped and path-safe', async () => {
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('voicemail PINs are encrypted, directory-only, and tenant-scoped', async () => {
+  const key = 'a'.repeat(64);
+  const sealed = encryptSecret(key, '123456');
+  assert.equal(decryptSecret(key, sealed), '123456');
+  assert.throws(() => decryptSecret('b'.repeat(64), sealed));
+  assert.throws(() => decryptSecret(key, `${sealed.slice(0, -2)}xx`));
+
+  const { app, base } = await boot({ pbxSecretKey: key });
+  try {
+    const admin = context(TENANT, ['admin']);
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+    await jsonCall(base, 'POST', '/api/pbx/extensions', admin, {
+      domainId: domain.json.id, extension: '2000', displayName: 'Agent Two',
+    });
+    const box = await jsonCall(base, 'POST', '/api/pbx/voicemail-boxes', admin, {
+      domainId: domain.json.id, extension: '2000',
+    });
+    assert.equal(box.status, 201);
+    assert.match(box.json.pin, /^[0-9]{6}$/);
+
+    const listed = await jsonCall(base, 'GET', '/api/pbx/voicemail-boxes', context(TENANT, ['agent']));
+    assert.equal(listed.json.voicemailBoxes.length, 1);
+    assert.equal(Object.hasOwn(listed.json.voicemailBoxes[0], 'pin'), false);
+    const foreign = await jsonCall(base, 'GET', '/api/pbx/voicemail-boxes', context(OTHER, ['agent']));
+    assert.deepEqual(foreign.json.voicemailBoxes, []);
+
+    const directory = await fetch(`${base}/xml/directory?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'domain=pbx.omni.local&user=2000',
+    });
+    const xml = await directory.text();
+    assert.match(xml, /vm-password/);
+    assert.ok(xml.includes(box.json.pin));
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
   }
 });
 

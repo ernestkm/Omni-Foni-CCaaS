@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import {
   ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
@@ -13,6 +13,7 @@ import {
 } from './xml.js';
 import { describeCdrXml, parseCdrXml } from './cdr.js';
 import { openRecording } from './recordings.js';
+import { decryptSecret, encryptSecret } from './crypto.js';
 
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
 const CONTEXT_RE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -186,6 +187,37 @@ export function createPbxServer({
     sendJson(res, 200, { ringGroups: await store.listRingGroups(identity.tenantId) });
   });
 
+  router.post('/api/pbx/voicemail-boxes', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    if (!config.pbxSecretKey) throw new ValidationError('voicemail encryption key not configured', 503);
+    const body = await readJson(req);
+    const domainId = requireUuid(body.domainId, 'domainId');
+    const extension = requireString(body.extension, 'extension', { max: 20 });
+    if (!EXTENSION_RE.test(extension)) throw new ValidationError('extension must be digits, * or #');
+    const domain = await store.getDomain({ tenantId: identity.tenantId, id: domainId });
+    if (!domain) throw new ValidationError('domain not found', 404);
+    const pin = String(randomInt(100000, 1000000));
+    const box = await store.createVoicemailBox({
+      tenantId: identity.tenantId,
+      domainId,
+      extension,
+      pinEncrypted: encryptSecret(config.pbxSecretKey, pin),
+    });
+    sendJson(res, 201, {
+      id: box.id, extension: box.extension, domain: domain.name, pin,
+    });
+  });
+
+  router.get('/api/pbx/voicemail-boxes', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const boxes = await store.listVoicemailBoxes(identity.tenantId);
+    sendJson(res, 200, {
+      voicemailBoxes: boxes.map((box) => ({
+        id: box.id, extension: box.extension, domain: box.domain, enabled: box.enabled,
+      })),
+    });
+  });
+
   router.post('/api/pbx/ivr-menus', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
     const body = await readJson(req);
@@ -304,32 +336,40 @@ export function createPbxServer({
     return url.searchParams;
   }
 
-  router.get('/xml/directory', async (req, res, { query }) => {
-    const params = await xmlRequest(req, new URL(req.url, 'http://internal'));
+  async function directoryDocument(params) {
     const domain = params.get('domain');
     const user = params.get('user') || params.get('user_name');
-    if (!domain || !user) return sendXml(res, emptyDocument('directory'));
+    if (!domain || !user) return emptyDocument('directory');
     const found = await store.directoryLookup({ domain, extension: user });
-    if (!found) return sendXml(res, emptyDocument('directory'));
-    return sendXml(res, renderDirectory({
+    if (!found) return emptyDocument('directory');
+    let vmPin = null;
+    if (config.pbxSecretKey) {
+      const box = await store.voicemailLookup({
+        domain: found.domain.name, extension: found.user.extension,
+      });
+      if (box?.enabled) {
+        try {
+          vmPin = decryptSecret(config.pbxSecretKey, box.pinEncrypted);
+        } catch (err) {
+          logger('error', 'voicemail.pin_decrypt_failed', { error: err });
+        }
+      }
+    }
+    return renderDirectory({
       domain: found.domain.name,
       context: found.domain.context,
-      users: [found.user],
-    }));
+      users: [{ ...found.user, vmPin }],
+    });
+  }
+
+  router.get('/xml/directory', async (req, res) => {
+    const params = await xmlRequest(req, new URL(req.url, 'http://internal'));
+    return sendXml(res, await directoryDocument(params));
   });
 
   router.post('/xml/directory', async (req, res) => {
     const params = await xmlRequest(req, new URL(req.url, 'http://internal'));
-    const domain = params.get('domain');
-    const user = params.get('user') || params.get('user_name');
-    if (!domain || !user) return sendXml(res, emptyDocument('directory'));
-    const found = await store.directoryLookup({ domain, extension: user });
-    if (!found) return sendXml(res, emptyDocument('directory'));
-    return sendXml(res, renderDirectory({
-      domain: found.domain.name,
-      context: found.domain.context,
-      users: [found.user],
-    }));
+    return sendXml(res, await directoryDocument(params));
   });
 
   async function dialplan(req) {

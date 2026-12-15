@@ -840,6 +840,9 @@ export function PbxPage() {
   const [ivrTimeout, setIvrTimeout] = useState('5');
   const [ivrAttempts, setIvrAttempts] = useState('3');
   const [ivrOptions, setIvrOptions] = useState([{ digit: '1', target: '' }]);
+  const [voicemailBoxes, setVoicemailBoxes] = useState([]);
+  const [vmExtension, setVmExtension] = useState('');
+  const [vmCreated, setVmCreated] = useState(null);
   const [domainName, setDomainName] = useState('pbx.omni.local');
   const [domainContext, setDomainContext] = useState('default');
   const [domainId, setDomainId] = useState('');
@@ -855,16 +858,18 @@ export function PbxPage() {
   async function load() {
     setError('');
     try {
-      const [domainResult, extensionResult, ringResult, ivrResult] = await Promise.all([
+      const [domainResult, extensionResult, ringResult, ivrResult, vmResult] = await Promise.all([
         api('/pbx/api/pbx/domains'),
         api('/pbx/api/pbx/extensions'),
         api('/pbx/api/pbx/ring-groups'),
         api('/pbx/api/pbx/ivr-menus'),
+        api('/pbx/api/pbx/voicemail-boxes'),
       ]);
       setDomains(domainResult.domains || []);
       setExtensions(extensionResult.extensions || []);
       setRingGroups(ringResult.ringGroups || []);
       setIvrMenus(ivrResult.ivrMenus || []);
+      setVoicemailBoxes(vmResult.voicemailBoxes || []);
       if (!domainId && domainResult.domains?.[0]) setDomainId(domainResult.domains[0].id);
     } catch (err) {
       setError(err.message);
@@ -942,6 +947,19 @@ export function PbxPage() {
       setIvrName('');
       setIvrGreeting('');
       setIvrOptions([{ digit: '1', target: '' }]);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function createVoicemail() {
+    try {
+      const result = await api('/pbx/api/pbx/voicemail-boxes', {
+        method: 'POST', body: { domainId, extension: vmExtension },
+      });
+      setVmCreated(result);
+      setVmExtension('');
       await load();
     } catch (err) {
       setError(err.message);
@@ -1196,6 +1214,51 @@ export function PbxPage() {
           </tbody>
         </table>
         {ivrMenus.length === 0 ? <p className="muted">No IVR menus yet.</p> : null}
+      </section>
+
+      <section className="panel">
+        <h2>Voicemail boxes</h2>
+        {vmCreated ? (
+          <Tile className="approval">
+            <div className="row">
+              <strong>Voicemail {vmCreated.extension}</strong>
+              <Tag type="green">{vmCreated.domain}</Tag>
+            </div>
+            <p>PIN, shown once:</p>
+            <code>{vmCreated.pin}</code>
+            <div className="row">
+              <Button size="sm" onClick={() => navigator.clipboard?.writeText(vmCreated.pin)}>Copy</Button>
+              <Button size="sm" kind="ghost" onClick={() => setVmCreated(null)}>Dismiss</Button>
+            </div>
+          </Tile>
+        ) : null}
+        <div className="row">
+          {domainSelect}
+          <TextInput
+            id="vm-extension"
+            labelText="Extension"
+            value={vmExtension}
+            onChange={(event) => setVmExtension(event.target.value)}
+          />
+          <Button
+            size="sm"
+            onClick={createVoicemail}
+            disabled={!domainId || !vmExtension.trim()}
+          >
+            Create voicemail box
+          </Button>
+        </div>
+        <table className="cds--data-table">
+          <thead><tr><th>Extension</th><th>Domain</th><th>Enabled</th></tr></thead>
+          <tbody>
+            {voicemailBoxes.map((box) => (
+              <tr key={box.id}>
+                <td>{box.extension}</td><td>{box.domain}</td><td>{String(box.enabled)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {voicemailBoxes.length === 0 ? <p className="muted">No voicemail boxes yet.</p> : null}
       </section>
     </div>
   );

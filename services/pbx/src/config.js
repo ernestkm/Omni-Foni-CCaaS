@@ -28,6 +28,9 @@ export function loadConfig(env = process.env) {
     recordingsDir: readString(env, 'RECORDINGS_DIR', {
       fallback: '/opt/omni/freeswitch/recordings',
     }),
+    pbxSecretKey: readString(env, 'PBX_SECRET_KEY', {
+      fallback: production ? undefined : '0'.repeat(64), min: 64, max: 64,
+    }),
     recordCalls: readBool(env, 'RECORD_CALLS', false),
     logLevel: readString(env, 'LOG_LEVEL', { fallback: 'info' }),
   };
