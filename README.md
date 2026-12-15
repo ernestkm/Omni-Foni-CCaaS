@@ -148,6 +148,15 @@ docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice u
 Node-RED is the default workflow engine. n8n is optional and is not OSI-approved
 FOSS; see `docs/adr/0002-workflow-engine-license.md`.
 
+## Governance
+
+- `docs/governance/dpia.md`: data protection impact assessment.
+- `docs/governance/model-cards.md`: deployed model cards and change control.
+- `docs/governance/ai-impact-assessment.md`: NIST AI RMF and ISO/IEC 42001
+  assessment.
+
+These are working drafts that require legal and DPO review before production.
+
 ## Copyright and license
 
 Copyright (c) 2026 Hosted Cloud Services (Pty) Ltd.
