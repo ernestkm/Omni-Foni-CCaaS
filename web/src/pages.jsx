@@ -1142,6 +1142,10 @@ export function MessagesPage() {
 
 export function CallHistoryPage() {
   const [cdrs, setCdrs] = useState([]);
+  const [dispositionCall, setDispositionCall] = useState(null);
+  const [sentiment, setSentiment] = useState('neutral');
+  const [summary, setSummary] = useState('');
+  const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
   async function load() {
@@ -1149,6 +1153,19 @@ export function CallHistoryPage() {
     try {
       const result = await api('/pbx/api/pbx/cdrs');
       setCdrs(result.cdrs || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveDisposition() {
+    try {
+      await api(`/platform/api/calls/${dispositionCall.callId}/disposition`, {
+        method: 'POST', body: { sentiment, summary },
+      });
+      setNotice(`Disposition saved for ${dispositionCall.callId.slice(0, 8)}`);
+      setDispositionCall(null);
+      setSummary('');
     } catch (err) {
       setError(err.message);
     }
@@ -1168,6 +1185,7 @@ export function CallHistoryPage() {
           <tr>
             <th>Started</th><th>Direction</th><th>Caller</th>
             <th>Destination</th><th>Duration</th><th>Cause</th><th>Recording</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -1180,11 +1198,59 @@ export function CallHistoryPage() {
               <td>{cdr.durationSeconds || 0}s</td>
               <td>{cdr.hangupCause || ''}</td>
               <td>{cdr.hasRecording ? <RecordingPlayer callId={cdr.callId} /> : ''}</td>
+              <td>
+                <Button
+                  size="sm"
+                  kind="ghost"
+                  onClick={() => { setDispositionCall(cdr); setNotice(''); }}
+                >
+                  Disposition
+                </Button>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
       {cdrs.length === 0 ? <p className="muted">No calls recorded.</p> : null}
+      {notice ? (
+        <InlineNotification
+          kind="success"
+          title="Saved"
+          subtitle={notice}
+          lowContrast
+          onCloseButtonClick={() => setNotice('')}
+        />
+      ) : null}
+      {dispositionCall ? (
+        <Tile className="approval">
+          <div className="row">
+            <strong>Disposition for {dispositionCall.callId.slice(0, 8)}</strong>
+            <Button size="sm" kind="ghost" onClick={() => setDispositionCall(null)}>Cancel</Button>
+          </div>
+          <label className="field">
+            <span>Sentiment</span>
+            <select
+              className="cds--select-input"
+              value={sentiment}
+              onChange={(event) => setSentiment(event.target.value)}
+            >
+              {['positive', 'neutral', 'negative', 'mixed'].map((value) => (
+                <option key={value} value={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+          <TextArea
+            id="disposition-summary"
+            labelText="Summary"
+            rows={3}
+            value={summary}
+            onChange={(event) => setSummary(event.target.value)}
+          />
+          <Button size="sm" onClick={saveDisposition} disabled={summary.trim().length < 3}>
+            Save disposition
+          </Button>
+        </Tile>
+      ) : null}
     </section>
   );
 }

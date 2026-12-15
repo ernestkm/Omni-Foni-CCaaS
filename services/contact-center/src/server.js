@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ValidationError, createContextSigner, createLogger, createMetrics, createOidcVerifier,
   createPool, createRouter, createTenantResolver, readJson, requireAnyRole, requireEnum,
-  requireString, sendError, sendJson,
+  requireString, requireUuid, sendError, sendJson,
 } from '@omni/shared';
 import { loadConfig } from './config.js';
 import { createRoutingEngine } from './routing.js';
@@ -176,6 +176,24 @@ export function createContactCenterServer({
         receivedAt: reply.receivedAt,
       },
     });
+  });
+  router.post('/api/calls/:callId/disposition', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    if (!connectorsClient) throw new ValidationError('connectors unavailable', 503);
+    const callId = requireUuid(req.params.callId, 'callId');
+    const body = await readJson(req);
+    const sentiment = requireEnum(body.sentiment, 'sentiment', [
+      'positive', 'neutral', 'negative', 'mixed',
+    ]);
+    const summary = requireString(body.summary, 'summary', { min: 3, max: 1000 });
+    const disposition = await connectorsClient.writeDisposition({
+      tenantId: identity.tenantId,
+      actor: identity.subject,
+      callId,
+      sentiment,
+      summary,
+    });
+    sendJson(res, 200, { disposition });
   });
   router.get('/api/contacts/lookup', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
