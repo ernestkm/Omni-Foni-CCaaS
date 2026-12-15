@@ -7,7 +7,7 @@ import {
 } from './auth.js';
 import {
   AiConsolePage, ApprovalsPage, InboxPage, KnowledgePage, PbxPage, PostCallPage,
-  QueuesPage, WallboardPage,
+  QueuesPage, SoftphonePage, WallboardPage,
 } from './pages.jsx';
 
 const WORKSPACES = [
@@ -16,6 +16,7 @@ const WORKSPACES = [
     label: 'Agent',
     pages: [
       ['inbox', 'Inbox'],
+      ['softphone', 'Softphone'],
       ['wallboard', 'Wallboard'],
       ['knowledge', 'Knowledge'],
       ['postcall', 'Post Call'],
@@ -44,6 +45,7 @@ const ALL_PAGES = WORKSPACES.flatMap((workspace) => workspace.pages);
 function Page({ id }) {
   switch (id) {
     case 'inbox': return <InboxPage />;
+    case 'softphone': return <SoftphonePage />;
     case 'wallboard': return <WallboardPage />;
     case 'queues': return <QueuesPage />;
     case 'approvals': return <ApprovalsPage />;

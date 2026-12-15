@@ -20,6 +20,10 @@ export default defineConfig({
         target: 'http://127.0.0.1:18105',
         rewrite: (path) => path.replace(/^\/pbx/, ''),
       },
+      '/ws': {
+        target: 'ws://127.0.0.1:7444',
+        ws: true,
+      },
     },
   },
   build: {

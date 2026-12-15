@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Button, InlineNotification, Loading, Tag, TextArea, TextInput, Tile,
 } from '@carbon/react';
+import {
+  Inviter, Registerer, SessionState, UserAgent,
+} from 'sip.js';
 import { api, streamSse } from './api.js';
 
 function ErrorNote({ error, onClose }) {
@@ -538,6 +541,197 @@ export function PostCallPage() {
           </Tile>
         ))}
         {items.length === 0 ? <p className="muted">No summaries yet.</p> : null}
+      </section>
+    </div>
+  );
+}
+
+export function SoftphonePage() {
+  const [extension, setExtension] = useState('');
+  const [password, setPassword] = useState('');
+  const [domain, setDomain] = useState('pbx.omni.local');
+  const [destination, setDestination] = useState('9196');
+  const [status, setStatus] = useState('unregistered');
+  const [callState, setCallState] = useState('idle');
+  const [incoming, setIncoming] = useState(null);
+  const [error, setError] = useState('');
+  const uaRef = useRef(null);
+  const registererRef = useRef(null);
+  const sessionRef = useRef(null);
+  const audioRef = useRef(null);
+
+  function attachAudio(session) {
+    const peerConnection = session?.sessionDescriptionHandler?.peerConnection;
+    if (!peerConnection || !audioRef.current) return;
+    const stream = new MediaStream();
+    for (const receiver of peerConnection.getReceivers()) {
+      if (receiver.track) stream.addTrack(receiver.track);
+    }
+    audioRef.current.srcObject = stream;
+    audioRef.current.play().catch(() => {});
+  }
+
+  async function register() {
+    setError('');
+    try {
+      const uri = UserAgent.makeURI(`sip:${extension}@${domain}`);
+      if (!uri) throw new Error('invalid SIP URI');
+      const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+      const ua = new UserAgent({
+        uri,
+        transportOptions: { server: `${scheme}://${location.host}/ws` },
+        authorizationUsername: extension,
+        authorizationPassword: password,
+        displayName: extension,
+        delegate: {
+          onInvite: (invitation) => {
+            sessionRef.current = invitation;
+            setIncoming(invitation);
+            setCallState('incoming');
+          },
+        },
+      });
+      await ua.start();
+      const registerer = new Registerer(ua);
+      registerer.stateChange.addListener((state) => setStatus(String(state).toLowerCase()));
+      await registerer.register();
+      uaRef.current = ua;
+      registererRef.current = registerer;
+      setStatus('registered');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function unregister() {
+    try { await registererRef.current?.unregister(); } catch {}
+    try { await uaRef.current?.stop(); } catch {}
+    registererRef.current = null;
+    uaRef.current = null;
+    setStatus('unregistered');
+    setCallState('idle');
+    setIncoming(null);
+  }
+
+  async function placeCall() {
+    setError('');
+    if (!uaRef.current) return;
+    const target = UserAgent.makeURI(`sip:${destination}@${domain}`);
+    if (!target) {
+      setError('invalid destination');
+      return;
+    }
+    const inviter = new Inviter(uaRef.current, target);
+    sessionRef.current = inviter;
+    inviter.stateChange.addListener((state) => {
+      setCallState(String(state).toLowerCase());
+      if (state === SessionState.Established) attachAudio(inviter);
+    });
+    await inviter.invite().catch((err) => setError(err.message));
+  }
+
+  async function hangup() {
+    const session = sessionRef.current;
+    if (!session) return;
+    try {
+      if (session.state === SessionState.Established) await session.bye();
+      else if (session instanceof Inviter) await session.cancel();
+      else await session.reject();
+    } catch (err) {
+      setError(err.message);
+    }
+    sessionRef.current = null;
+    setIncoming(null);
+    setCallState('idle');
+  }
+
+  async function accept() {
+    if (!incoming) return;
+    try {
+      await incoming.accept();
+      attachAudio(incoming);
+      setCallState('established');
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => () => {
+    registererRef.current?.unregister().catch(() => {});
+    uaRef.current?.stop().catch(() => {});
+  }, []);
+
+  const registered = status === 'registered';
+
+  return (
+    <div className="split">
+      <section className="panel">
+        <h2>Registration</h2>
+        <TextInput
+          id="sip-extension"
+          labelText="Extension"
+          value={extension}
+          onChange={(event) => setExtension(event.target.value)}
+        />
+        <TextInput
+          id="sip-password"
+          labelText="SIP password"
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <TextInput
+          id="sip-domain"
+          labelText="SIP domain"
+          value={domain}
+          onChange={(event) => setDomain(event.target.value)}
+        />
+        <div className="row">
+          <Tag type={registered ? 'green' : 'gray'}>{status}</Tag>
+          {registered
+            ? <Button size="sm" kind="danger" onClick={unregister}>Unregister</Button>
+            : (
+              <Button
+                size="sm"
+                onClick={register}
+                disabled={!extension.trim() || !password || !domain.trim()}
+              >
+                Register
+              </Button>
+            )}
+        </div>
+        <ErrorNote error={error} onClose={() => setError('')} />
+      </section>
+
+      <section className="panel">
+        <h2>Call control</h2>
+        <Tag type="blue">{callState}</Tag>
+        {incoming ? (
+          <Tile className="approval">
+            <strong>Incoming call</strong>
+            <div className="row">
+              <Button size="sm" onClick={accept}>Accept</Button>
+              <Button size="sm" kind="danger" onClick={hangup}>Reject</Button>
+            </div>
+          </Tile>
+        ) : null}
+        <TextInput
+          id="sip-destination"
+          labelText="Destination"
+          value={destination}
+          onChange={(event) => setDestination(event.target.value)}
+        />
+        <div className="row">
+          <Button size="sm" onClick={placeCall} disabled={!registered || !!incoming}>Call</Button>
+          <Button size="sm" kind="danger" onClick={hangup} disabled={callState === 'idle'}>
+            Hang up
+          </Button>
+        </div>
+        <audio ref={audioRef} autoPlay playsInline />
+        <p className="muted">
+          The SIP password is shown once when an extension is created. It is kept
+          in memory only and is never stored by the UI.
+        </p>
       </section>
     </div>
   );
