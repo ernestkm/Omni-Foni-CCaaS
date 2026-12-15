@@ -11,12 +11,13 @@ import { createMemoryStore, createPostgresStore } from './store.js';
 import {
   a1Hash, emptyDocument, renderDialplan, renderDirectory,
 } from './xml.js';
+import { describeCdrXml, parseCdrXml } from './cdr.js';
 
 const DOMAIN_RE = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/;
 const CONTEXT_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const EXTENSION_RE = /^[0-9*#]{1,20}$/;
 
-function readForm(req, limit = 200_000) {
+function readText(req, limit = 2_000_000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
@@ -29,9 +30,13 @@ function readForm(req, limit = 200_000) {
       }
       chunks.push(chunk);
     });
-    req.on('end', () => resolve(new URLSearchParams(Buffer.concat(chunks).toString('utf8'))));
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
+}
+
+async function readForm(req, limit = 200_000) {
+  return new URLSearchParams(await readText(req, limit));
 }
 
 function tokenMatches(given, expected) {
@@ -230,6 +235,50 @@ export function createPbxServer({
   router.get('/api/pbx/ivr-menus', async (req, res) => {
     const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
     sendJson(res, 200, { ivrMenus: await store.listIvrMenus(identity.tenantId) });
+  });
+
+  router.get('/api/pbx/cdrs', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['agent', 'admin', 'supervisor']);
+    const rows = await store.listCdrs(identity.tenantId);
+    sendJson(res, 200, {
+      cdrs: rows.map((row) => ({
+        id: row.id,
+        callId: row.callId ?? row.call_id,
+        direction: row.direction,
+        callerNumber: row.callerNumber ?? row.caller_number,
+        destinationNumber: row.destinationNumber ?? row.destination_number,
+        startedAt: row.startedAt ?? row.started_at,
+        durationSeconds: row.durationSeconds ?? row.duration_seconds,
+        billsecSeconds: row.billsecSeconds ?? row.billsec_seconds,
+        hangupCause: row.hangupCause ?? row.hangup_cause,
+      })),
+    });
+  });
+
+  router.post('/xml/cdr', async (req, res) => {
+    requireXmlToken(req, new URL(req.url, 'http://internal'));
+    const raw = await readText(req);
+    let xml = raw;
+    if (String(req.headers['content-type'] || '').includes('application/x-www-form-urlencoded')) {
+      const params = new URLSearchParams(raw);
+      xml = params.get('cdr') || raw;
+    }
+    let cdr;
+    try {
+      cdr = parseCdrXml(xml);
+    } catch (err) {
+      logger('warn', 'cdr.parse_failed', { error: err.message, ...describeCdrXml(xml) });
+      throw err;
+    }
+    let tenantId = cdr.tenantId;
+    if (!tenantId && cdr.domain) tenantId = await store.tenantForDomain(cdr.domain);
+    if (!tenantId) {
+      logger('warn', 'cdr.unattributed', { callId: cdr.callId });
+      return sendJson(res, 202, { ok: true, stored: false });
+    }
+    await store.saveCdr({ ...cdr, tenantId });
+    metrics.inc('cdr_stored_total');
+    return sendJson(res, 200, { ok: true });
   });
 
   async function xmlRequest(req, url) {

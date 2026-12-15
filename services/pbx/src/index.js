@@ -2,3 +2,4 @@ export { loadConfig } from './config.js';
 export { a1Hash, emptyDocument, escapeXml, renderDialplan, renderDirectory } from './xml.js';
 export { createMemoryStore, createPostgresStore } from './store.js';
 export { createPbxServer, publicExtension, startPbx } from './server.js';
+export { parseCdrXml } from './cdr.js';

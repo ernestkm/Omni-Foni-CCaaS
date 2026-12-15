@@ -5,12 +5,30 @@ import { createContextSigner } from '@omni/shared';
 import { a1Hash, renderDialplan, renderDirectory } from '../src/xml.js';
 import { createMemoryStore } from '../src/store.js';
 import { createPbxServer } from '../src/server.js';
+import { parseCdrXml } from '../src/cdr.js';
 
 const TENANT = '11111111-1111-1111-1111-111111111111';
 const OTHER = '22222222-2222-2222-2222-222222222222';
 const SECRET = 'p'.repeat(40);
 const XML_TOKEN = 'x'.repeat(24);
 const signer = createContextSigner(SECRET);
+const CALL = '77777777-7777-7777-7777-777777777777';
+const CDR_XML = `<cdr core-uuid="core" switchname="test">
+  <channel_data><direction>inbound</direction></channel_data>
+  <variables>
+    <uuid>${CALL}</uuid>
+    <direction>inbound</direction>
+    <caller_id name="Caller" number="+27820000000"/>
+    <destination_number>8000</destination_number>
+    <start_epoch>1797330000</start_epoch>
+    <answer_epoch>1797330002</answer_epoch>
+    <end_epoch>1797330010</end_epoch>
+    <duration>10</duration>
+    <billsec>8</billsec>
+    <hangup_cause>NORMAL_CLEARING</hangup_cause>
+    <sip_invite_domain>pbx.omni.local</sip_invite_domain>
+  </variables>
+</cdr>`;
 
 async function boot() {
   const store = createMemoryStore();
@@ -206,6 +224,54 @@ test('IVR menus validate targets and render menu and option extensions', async (
     assert.match(xml, /play_and_get_digits/);
     assert.match(xml, /pbx-ivr-5000-1/);
     assert.match(xml, /transfer" data="3000 XML default/);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+  }
+});
+
+test('CDR XML is parsed from channel variables', () => {
+  const parsed = parseCdrXml(CDR_XML);
+  assert.equal(parsed.callId, CALL);
+  assert.equal(parsed.direction, 'inbound');
+  assert.equal(parsed.durationSeconds, 10);
+  assert.equal(parsed.billsecSeconds, 8);
+  assert.equal(parsed.domain, 'pbx.omni.local');
+  assert.equal(parsed.tenantId, null);
+  assert.match(parsed.startedAt, /^2026-/);
+  assert.throws(() => parseCdrXml('<cdr></cdr>'), /call id|invalid CDR XML/);
+  assert.throws(() => parseCdrXml('not xml'), /CDR XML|invalid/);
+});
+
+test('CDR webhook stores tenant-attributed calls and lists them by tenant', async () => {
+  const { app, base } = await boot();
+  try {
+    const admin = context(TENANT, ['admin']);
+    await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+
+    const form = new URLSearchParams({ cdr: CDR_XML });
+    const rejected = await fetch(`${base}/xml/cdr?token=wrong`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: form,
+    });
+    assert.equal(rejected.status, 403);
+
+    const accepted = await fetch(`${base}/xml/cdr?token=${XML_TOKEN}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: form,
+    });
+    assert.equal(accepted.status, 200);
+
+    const listed = await jsonCall(base, 'GET', '/api/pbx/cdrs', context(TENANT, ['agent']));
+    assert.equal(listed.status, 200);
+    assert.equal(listed.json.cdrs.length, 1);
+    assert.equal(listed.json.cdrs[0].callId, CALL);
+    assert.equal(listed.json.cdrs[0].destinationNumber, '8000');
+    assert.equal(listed.json.cdrs[0].hangupCause, 'NORMAL_CLEARING');
+
+    const foreign = await jsonCall(base, 'GET', '/api/pbx/cdrs', context(OTHER, ['agent']));
+    assert.deepEqual(foreign.json.cdrs, []);
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
   }

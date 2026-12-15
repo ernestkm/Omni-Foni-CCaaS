@@ -1,0 +1,12 @@
+<configuration name="xml_cdr.conf" description="XML CDR">
+  <settings>
+    <param name="url" value="http://127.0.0.1:18105/xml/cdr?token=$${xml_curl_token}"/>
+    <param name="encode" value="url"/>
+    <param name="retries" value="2"/>
+    <param name="delay" value="120"/>
+    <param name="log-dir" value=""/>
+    <param name="err-log-dir" value="/tmp"/>
+    <param name="log-b-leg" value="false"/>
+    <param name="prefix-a-leg" value="false"/>
+  </settings>
+</configuration>

@@ -563,6 +563,54 @@ export function PostCallPage() {
   );
 }
 
+export function CallHistoryPage() {
+  const [cdrs, setCdrs] = useState([]);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    try {
+      const result = await api('/pbx/api/pbx/cdrs');
+      setCdrs(result.cdrs || []);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  useEffect(() => { load(); }, []);
+
+  return (
+    <section className="panel">
+      <div className="row">
+        <h2>Call history</h2>
+        <Button size="sm" kind="tertiary" onClick={load}>Refresh</Button>
+      </div>
+      <ErrorNote error={error} onClose={() => setError('')} />
+      <table className="cds--data-table">
+        <thead>
+          <tr>
+            <th>Started</th><th>Direction</th><th>Caller</th>
+            <th>Destination</th><th>Duration</th><th>Cause</th>
+          </tr>
+        </thead>
+        <tbody>
+          {cdrs.map((cdr) => (
+            <tr key={cdr.id}>
+              <td>{cdr.startedAt ? new Date(cdr.startedAt).toLocaleString() : ''}</td>
+              <td>{cdr.direction || ''}</td>
+              <td>{cdr.callerNumber || ''}</td>
+              <td>{cdr.destinationNumber || ''}</td>
+              <td>{cdr.durationSeconds || 0}s</td>
+              <td>{cdr.hangupCause || ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {cdrs.length === 0 ? <p className="muted">No calls recorded.</p> : null}
+    </section>
+  );
+}
+
 export function SoftphonePage() {
   const [extension, setExtension] = useState('');
   const [password, setPassword] = useState('');

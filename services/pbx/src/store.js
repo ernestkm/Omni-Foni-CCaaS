@@ -8,6 +8,7 @@ export function createMemoryStore() {
   const ringMembers = [];
   const ivrMenus = [];
   const ivrOptions = [];
+  const cdrs = [];
   return {
     domains,
     extensions,
@@ -15,6 +16,27 @@ export function createMemoryStore() {
     ringMembers,
     ivrMenus,
     ivrOptions,
+    cdrs,
+    async saveCdr(cdr) {
+      const existing = cdrs.find((row) => (
+        row.tenantId === cdr.tenantId && row.callId === cdr.callId
+      ));
+      if (existing) {
+        Object.assign(existing, cdr);
+        return existing;
+      }
+      const row = { id: randomUUID(), ...cdr, createdAt: new Date().toISOString() };
+      cdrs.push(row);
+      return row;
+    },
+    async listCdrs(tenantId) {
+      return cdrs
+        .filter((row) => row.tenantId === tenantId)
+        .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+    },
+    async tenantForDomain(domain) {
+      return domains.find((row) => row.name === domain)?.tenantId || null;
+    },
     async createDomain({ tenantId, name, context }) {
       if (domains.some((domain) => domain.name === name)) {
         throw new ValidationError('domain already exists', 409);
@@ -315,6 +337,55 @@ export function createPostgresStore({ pool } = {}) {
         greeting: row.greeting, timeoutSeconds: row.timeout_seconds,
         maxAttempts: row.max_attempts, options: row.options,
       }));
+    },
+    async saveCdr(cdr) {
+      return withTenant(pool, cdr.tenantId, async (client) => {
+        const { rows } = await client.query(
+          `INSERT INTO pbx_cdr
+             (tenant_id, call_id, domain_name, direction, caller_number, destination_number,
+              started_at, answered_at, ended_at, duration_seconds, billsec_seconds, hangup_cause)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+           ON CONFLICT (tenant_id, call_id) DO UPDATE
+             SET domain_name = EXCLUDED.domain_name,
+                 direction = EXCLUDED.direction,
+                 caller_number = EXCLUDED.caller_number,
+                 destination_number = EXCLUDED.destination_number,
+                 started_at = EXCLUDED.started_at,
+                 answered_at = EXCLUDED.answered_at,
+                 ended_at = EXCLUDED.ended_at,
+                 duration_seconds = EXCLUDED.duration_seconds,
+                 billsec_seconds = EXCLUDED.billsec_seconds,
+                 hangup_cause = EXCLUDED.hangup_cause
+           RETURNING *`,
+          [
+            cdr.tenantId, cdr.callId, cdr.domain, cdr.direction, cdr.callerNumber,
+            cdr.destinationNumber, cdr.startedAt, cdr.answeredAt, cdr.endedAt,
+            cdr.durationSeconds, cdr.billsecSeconds, cdr.hangupCause,
+          ],
+        );
+        return rows[0];
+      });
+    },
+    async listCdrs(tenantId) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `SELECT id, call_id, domain_name, direction, caller_number, destination_number,
+                  started_at, answered_at, ended_at, duration_seconds, billsec_seconds,
+                  hangup_cause, created_at
+             FROM pbx_cdr
+            WHERE tenant_id = $1
+            ORDER BY started_at DESC NULLS LAST
+            LIMIT 200`,
+          [tenantId],
+        );
+        return rows;
+      });
+    },
+    async tenantForDomain(domain) {
+      const { rows } = await pool.query(
+        'SELECT pbx_tenant_for_domain($1) AS tenant_id', [domain],
+      );
+      return rows[0]?.tenant_id || null;
     },
     async directoryLookup({ domain, extension }) {
       const { rows } = await pool.query(
