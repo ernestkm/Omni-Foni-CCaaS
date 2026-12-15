@@ -131,6 +131,16 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
     }],
   });
   assert.match(forwarded, /transfer" data="9196 XML default/);
+
+  const recorded = renderDialplan({
+    context: 'default',
+    extensions: [{ extension: '2000', domainName: 'pbx.omni.local' }],
+    recordingsDir: '/rec',
+    promptsDir: '/prompts',
+    recordCalls: true,
+  });
+  assert.match(recorded, /recording-disclosure\.wav/);
+  assert.match(recorded, /record_session/);
 });
 
 test('management APIs enforce roles and tenant isolation', async () => {

@@ -10,9 +10,16 @@ install -d -o www-data -g www-data -m 755 "$target"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-espeak-ng -v en -s 150 -w "$tmp/disclosure.wav" \
+make_prompt() {
+  local name=$1 text=$2
+  espeak-ng -v en -s 150 -w "$tmp/$name.wav" "$text"
+  sox "$tmp/$name.wav" -r 8000 -c 1 -e signed-integer -b 16 "$target/$name.wav"
+  chown www-data:www-data "$target/$name.wav"
+  chmod 644 "$target/$name.wav"
+  echo "wrote $target/$name.wav"
+}
+
+make_prompt ai-disclosure \
   "This call is handled by an AI assistant. Press zero at any time to speak with a person."
-sox "$tmp/disclosure.wav" -r 8000 -c 1 -e signed-integer -b 16 "$target/ai-disclosure.wav"
-chown www-data:www-data "$target/ai-disclosure.wav"
-chmod 644 "$target/ai-disclosure.wav"
-echo "wrote $target/ai-disclosure.wav"
+make_prompt recording-disclosure \
+  "This call may be recorded for quality and training purposes."
