@@ -135,9 +135,16 @@ export function createMemoryStore() {
       }
       const row = {
         id: randomUUID(), tenantId, domainId, extension, displayName, a1Hash,
-        enabled: true, createdAt: new Date().toISOString(),
+        enabled: true, dnd: false, forwardTo: null, forwardMode: 'always',
+        createdAt: new Date().toISOString(),
       };
       extensions.push(row);
+      return row;
+    },
+    async updateExtensionSettings({ tenantId, id, dnd, forwardTo, forwardMode }) {
+      const row = extensions.find((entry) => entry.tenantId === tenantId && entry.id === id);
+      if (!row) throw new ValidationError('extension not found', 404);
+      Object.assign(row, { dnd, forwardTo, forwardMode });
       return row;
     },
     async listExtensions(tenantId) {
@@ -250,8 +257,13 @@ export function createMemoryStore() {
           const domain = domains.find((entry) => entry.id === row.domainId);
           return domain && (domain.context === context || domain.name === context)
             ? {
-              domainName: domain.name, context: domain.context,
-              extension: row.extension, displayName: row.displayName,
+              domainName: domain.name,
+              context: domain.context,
+              extension: row.extension,
+              displayName: row.displayName,
+              dnd: row.dnd,
+              forwardTo: row.forwardTo,
+              forwardMode: row.forwardMode,
             }
             : null;
         })
@@ -267,7 +279,8 @@ const domainRow = (row) => row && {
 const extensionRow = (row) => row && {
   id: row.id, tenantId: row.tenant_id, domainId: row.domain_id,
   extension: row.extension, displayName: row.display_name, a1Hash: row.a1_hash,
-  enabled: row.enabled, createdAt: row.created_at,
+  enabled: row.enabled, dnd: row.dnd, forwardTo: row.forward_to,
+  forwardMode: row.forward_mode, createdAt: row.created_at,
 };
 const ivrMenuRow = (row) => row && {
   id: row.id, tenantId: row.tenant_id, domainId: row.domain_id, number: row.number,
@@ -563,9 +576,27 @@ export function createPostgresStore({ pool } = {}) {
     async dialplanLookup({ context }) {
       const { rows } = await pool.query('SELECT * FROM pbx_dialplan_lookup($1)', [context]);
       return rows.map((row) => ({
-        domainName: row.domain_name, context: row.context,
-        extension: row.extension, displayName: row.display_name,
+        domainName: row.domain_name,
+        context: row.context,
+        extension: row.extension,
+        displayName: row.display_name,
+        dnd: row.dnd,
+        forwardTo: row.forward_to,
+        forwardMode: row.forward_mode,
       }));
+    },
+    async updateExtensionSettings({ tenantId, id, dnd, forwardTo, forwardMode }) {
+      return withTenant(pool, tenantId, async (client) => {
+        const { rows } = await client.query(
+          `UPDATE pbx_extensions
+              SET dnd = $3, forward_to = $4, forward_mode = $5
+            WHERE tenant_id = $1 AND id = $2
+            RETURNING *`,
+          [tenantId, id, dnd, forwardTo, forwardMode],
+        );
+        if (!rows[0]) throw new ValidationError('extension not found', 404);
+        return extensionRow(rows[0]);
+      });
     },
   };
 }

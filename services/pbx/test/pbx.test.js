@@ -116,6 +116,21 @@ test('A1 hashes are stable and XML output escapes untrusted values', () => {
   });
   assert.match(conference, /application="conference"/);
   assert.match(conference, /conf-88888888-8888-8888-8888-888888888888@default/);
+
+  const dnd = renderDialplan({
+    context: 'default',
+    extensions: [{ extension: '2000', domainName: 'pbx.omni.local', dnd: true }],
+  });
+  assert.match(dnd, /application="voicemail"/);
+  assert.doesNotMatch(dnd, /bridge" data="user\/2000/);
+
+  const forwarded = renderDialplan({
+    context: 'default',
+    extensions: [{
+      extension: '2000', domainName: 'pbx.omni.local', forwardTo: '9196', forwardMode: 'always',
+    }],
+  });
+  assert.match(forwarded, /transfer" data="9196 XML default/);
 });
 
 test('management APIs enforce roles and tenant isolation', async () => {
@@ -148,6 +163,36 @@ test('management APIs enforce roles and tenant isolation', async () => {
 
     const foreign = await jsonCall(base, 'GET', '/api/pbx/domains', context(OTHER, ['agent']));
     assert.deepEqual(foreign.json.domains, []);
+  } finally {
+    await new Promise((resolve) => app.server.close(resolve));
+  }
+});
+
+test('extension settings update DND and forwarding within a tenant', async () => {
+  const { app, base } = await boot();
+  try {
+    const admin = context(TENANT, ['admin']);
+    const domain = await jsonCall(base, 'POST', '/api/pbx/domains', admin, { name: 'pbx.omni.local' });
+    const extension = await jsonCall(base, 'POST', '/api/pbx/extensions', admin, {
+      domainId: domain.json.id, extension: '2000', displayName: 'Agent Two',
+    });
+    const updated = await jsonCall(
+      base, 'PATCH', `/api/pbx/extensions/${extension.json.id}/settings`, admin,
+      { dnd: true, forwardTo: '9196', forwardMode: 'always' },
+    );
+    assert.equal(updated.status, 200);
+    assert.equal(updated.json.dnd, true);
+    assert.equal(updated.json.forwardTo, '9196');
+
+    assert.equal((await jsonCall(
+      base, 'PATCH', `/api/pbx/extensions/${extension.json.id}/settings`,
+      context(OTHER, ['admin']), { dnd: false },
+    )).status, 404);
+
+    assert.equal((await jsonCall(
+      base, 'PATCH', `/api/pbx/extensions/${extension.json.id}/settings`, admin,
+      { forwardTo: '9196; drop' },
+    )).status, 400);
   } finally {
     await new Promise((resolve) => app.server.close(resolve));
   }

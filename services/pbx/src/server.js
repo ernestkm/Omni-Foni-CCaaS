@@ -58,6 +58,9 @@ export function publicExtension(row, domainName) {
     displayName: row.displayName,
     domain: domainName,
     enabled: row.enabled,
+    dnd: Boolean(row.dnd),
+    forwardTo: row.forwardTo || null,
+    forwardMode: row.forwardMode || 'always',
   };
 }
 
@@ -149,6 +152,28 @@ export function createPbxServer({
     sendJson(res, 200, {
       extensions: rows.map((row) => publicExtension(row, names.get(row.domainId) || '')),
     });
+  });
+
+  router.add('PATCH', '/api/pbx/extensions/:id/settings', async (req, res) => {
+    const identity = requireAnyRole(await resolve(req), ['admin', 'supervisor']);
+    const body = await readJson(req);
+    const id = requireUuid(req.params.id, 'id');
+    const dnd = Boolean(body.dnd);
+    const forwardMode = requireEnum(
+      body.forwardMode ?? 'always', 'forwardMode', ['always', 'busy', 'no_answer'],
+    );
+    let forwardTo = null;
+    if (body.forwardTo !== undefined && body.forwardTo !== null
+      && String(body.forwardTo).trim() !== '') {
+      forwardTo = requireString(String(body.forwardTo), 'forwardTo', { max: 20 });
+      if (!/^[0-9*#]{1,20}$/.test(forwardTo)) {
+        throw new ValidationError('forwardTo must be digits, * or #');
+      }
+    }
+    const updated = await store.updateExtensionSettings({
+      tenantId: identity.tenantId, id, dnd, forwardTo, forwardMode,
+    });
+    sendJson(res, 200, publicExtension(updated));
   });
 
   router.post('/api/pbx/ring-groups', async (req, res) => {

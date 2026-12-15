@@ -1934,6 +1934,10 @@ export function PbxPage() {
   const [vmExtension, setVmExtension] = useState('');
   const [vmCreated, setVmCreated] = useState(null);
   const [conferences, setConferences] = useState([]);
+  const [settingsExtensionId, setSettingsExtensionId] = useState('');
+  const [settingsDnd, setSettingsDnd] = useState(false);
+  const [settingsForward, setSettingsForward] = useState('');
+  const [settingsMode, setSettingsMode] = useState('always');
   const [confNumber, setConfNumber] = useState('');
   const [confName, setConfName] = useState('');
   const [confMax, setConfMax] = useState('50');
@@ -2043,6 +2047,22 @@ export function PbxPage() {
       setIvrName('');
       setIvrGreeting('');
       setIvrOptions([{ digit: '1', target: '' }]);
+      await load();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function saveExtensionSettings() {
+    try {
+      await api(`/pbx/api/pbx/extensions/${settingsExtensionId}/settings`, {
+        method: 'PATCH',
+        body: {
+          dnd: settingsDnd,
+          forwardTo: settingsForward.trim() || null,
+          forwardMode: settingsMode,
+        },
+      });
       await load();
     } catch (err) {
       setError(err.message);
@@ -2183,6 +2203,62 @@ export function PbxPage() {
             </tbody>
           </table>
           {extensions.length === 0 ? <p className="muted">No extensions yet.</p> : null}
+          <h3>Extension settings</h3>
+          <div className="row">
+            <label className="field">
+              <span>Extension</span>
+              <select
+                className="cds--select-input"
+                value={settingsExtensionId}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  const row = extensions.find((entry) => entry.id === id);
+                  setSettingsExtensionId(id);
+                  setSettingsDnd(Boolean(row?.dnd));
+                  setSettingsForward(row?.forwardTo || '');
+                  setSettingsMode(row?.forwardMode || 'always');
+                }}
+              >
+                <option value="">Select</option>
+                {extensions.map((row) => (
+                  <option key={row.id} value={row.id}>{row.extension}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Do not disturb</span>
+              <input
+                type="checkbox"
+                checked={settingsDnd}
+                onChange={(event) => setSettingsDnd(event.target.checked)}
+              />
+            </label>
+            <TextInput
+              id="forward-to"
+              labelText="Forward to"
+              value={settingsForward}
+              onChange={(event) => setSettingsForward(event.target.value)}
+            />
+            <label className="field">
+              <span>Forward mode</span>
+              <select
+                className="cds--select-input"
+                value={settingsMode}
+                onChange={(event) => setSettingsMode(event.target.value)}
+              >
+                {['always', 'busy', 'no_answer'].map((mode) => (
+                  <option key={mode} value={mode}>{mode}</option>
+                ))}
+              </select>
+            </label>
+            <Button
+              size="sm"
+              onClick={saveExtensionSettings}
+              disabled={!settingsExtensionId}
+            >
+              Save settings
+            </Button>
+          </div>
         </section>
       </div>
 

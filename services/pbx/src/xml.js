@@ -94,6 +94,26 @@ function systemExtensions(context, {
     </extension>`;
 }
 
+function extensionActions(extension, { recordingsDir, recordCalls }) {
+  const domain = escapeXml(extension.domainName);
+  const number = escapeXml(extension.extension);
+  const record = recordingActions(recordingsDir, recordCalls);
+  const forward = extension.forwardTo
+    ? `        <action application="transfer" data="${escapeXml(extension.forwardTo)} XML default"/>\n`
+    : '';
+
+  if (extension.dnd) {
+    return `${record}        <action application="voicemail" data="default ${domain} ${number}"/>\n`;
+  }
+  if (extension.forwardTo && extension.forwardMode === 'always') {
+    return `${record}${forward}`;
+  }
+  return `${record}        <action application="set" data="continue_on_fail=true"/>
+        <action application="bridge" data="user/${number}@${domain}"/>
+${extension.forwardTo ? forward : ''}        <action application="voicemail" data="default ${domain} ${number}"/>
+`;
+}
+
 export function renderDialplan({
   context = 'default', extensions = [], ringGroups = [], ivrs = [], conferences = [],
   recordingsDir, recordCalls = false, promptsDir, humanFallback,
@@ -102,10 +122,7 @@ export function renderDialplan({
       <condition field="destination_number" expression="^${escapeXml(extension.extension)}$">
         <action application="set" data="dialed_extension=${escapeXml(extension.extension)}"/>
         <action application="set" data="domain_name=${escapeXml(extension.domainName)}"/>
-${recordingActions(recordingsDir, recordCalls)}        <action application="set" data="continue_on_fail=true"/>
-        <action application="bridge" data="user/${escapeXml(extension.extension)}@${escapeXml(extension.domainName)}"/>
-        <action application="voicemail" data="default \${domain_name} \${dialed_extension}"/>
-      </condition>
+${extensionActions(extension, { recordingsDir, recordCalls })}      </condition>
     </extension>`).join('\n');
   const ringEntries = ringGroups.map((group) => {
     const separator = group.strategy === 'sequential' ? '|' : ',';
