@@ -4,8 +4,8 @@
 
 Omni-Foni-CCaaS is a multi-tenant omnichannel contact-centre and voice AI
 platform. It combines a conversation, routing, and tenancy core with PostgreSQL
-Row-Level Security, web chat and agent inbox APIs, SIP/PBX media through
-FreeSWITCH and FusionPBX, local speech and language models, and guarded
+Row-Level Security, web chat and agent inbox APIs, SIP/PBX media through our
+own FreeSWITCH deployment, local speech and language models, and guarded
 agentic workflows.
 
 Developed by **Ernest Manamela** for **Hosted Cloud Services (Pty) Ltd**.
@@ -17,9 +17,9 @@ isolation tests, web UI, Keycloak identity, append-only audit, voice media
 gateway, VoiceStudio TTS/STT adapter, contact-center queues and supervisor
 controls, omnichannel ingestion, wallboard, and agentic RAG with approval gates.
 
-Deferred: full 3CX/FusionPBX feature parity, WebRTC softphone UI, React/Carbon
-agent desktop, React Flow flow builder, carrier interconnect, and commercial
-voice licensing. See `docs/blueprint.md` and `docs/architecture/`.
+Deferred: full enterprise PBX and contact-center parity, WebRTC video, React
+Flow flow builder, carrier interconnect, and commercial voice licensing. See
+`docs/blueprint.md` and `docs/architecture/`.
 
 ## Requirements
 
@@ -113,8 +113,8 @@ the container stack, and rollback procedures.
 - `services/` voice-studio adapter, voice gateway, contact center, and agentic
   orchestrator.
 - `web/` React + Carbon agent workspace built with Vite.
-- `infra/` platform Compose stack, Dockerfile, FreeSWITCH/FusionPBX templates,
-  nginx, Node-RED/n8n workflows, and systemd units.
+- `infra/` platform Compose stack, Dockerfile, standalone FreeSWITCH
+  configuration, nginx, Node-RED/n8n workflows, and systemd units.
 - `docs/` architecture blueprint, platform design, ADRs, production notes, and
   the voice platform runbook.
 - `public/index.html` web-chat widget and agent inbox.
@@ -122,8 +122,8 @@ the container stack, and rollback procedures.
 
 ## Voice, contact center, and agentic platform
 
-This repository also contains the platform services that sit beside FreeSWITCH,
-FusionPBX, Keycloak, and VoiceStudio:
+This repository also contains the platform services that run with our own
+FreeSWITCH instance, Keycloak, and VoiceStudio:
 
 - `services/voice-studio-adapter`: local TTS/STT boundary with SoX conversion,
   caching, and circuit breakers.

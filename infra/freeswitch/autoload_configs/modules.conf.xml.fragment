@@ -1,7 +1,0 @@
-<!-- Add these lines inside the <modules> section of
-     /etc/freeswitch/autoload_configs/modules.conf.xml, then restart FreeSWITCH.
-     mod_audio_stream is not bundled with FreeSWITCH. Build and install it
-     before enabling the AI dialplan. See infra/freeswitch/README.md. -->
-<load module="mod_event_socket"/>
-<load module="mod_lua"/>
-<load module="mod_audio_stream"/>

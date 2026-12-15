@@ -3,14 +3,15 @@
 Status: implementation baseline. Audience: platform, telecom, security, and AI
 engineering. This document describes the Phase 1 voice and agentic slice added
 on top of the existing thin core. It is a deployable reference architecture, not
-a claim that every 3CX or FusionPBX feature is complete.
+a claim that every 3CX or enterprise PBX feature is complete.
 
 ## 1. Design position
 
 The platform keeps the existing Option C shape: a custom tenancy, routing, and
-audit core surrounded by commodity FOSS components. Telephony stays with
-FusionPBX and FreeSWITCH. Identity stays with Keycloak. The new services add
-voice media orchestration, contact-center state, and guarded agentic execution.
+audit core surrounded by commodity FOSS components. Telephony runs on our own
+FreeSWITCH deployment, managed by the Omni-Foni PBX control plane. Identity
+stays with Keycloak. The services add voice media orchestration, contact-center
+state, and guarded agentic execution.
 
 Three constraints shape every boundary:
 
@@ -33,9 +34,8 @@ flowchart TB
 
   subgraph Z1["Zone 1: signalling and media"]
     KAM["Kamailio<br/>SIP edge, registrar, TLS, NAT"]
-    FS["FreeSWITCH<br/>media, IVR, recording, conferencing"]
-    FPBX["FusionPBX<br/>tenant domains, dialplans, voicemail, CDR"]
-    ESL["Event Socket Layer<br/>127.0.0.1:8021"]
+    FS["FreeSWITCH, ours<br/>media, IVR, recording, conferencing"]
+    ESL["Event Socket Layer<br/>127.0.0.1:8022"]
   end
 
   subgraph Z2["Zone 2: application services"]
@@ -69,7 +69,6 @@ flowchart TB
   CF --> CORE
   CF --> CC
   KAM --> FS
-  FS <--> FPBX
   FS <--> ESL
   ESL <--> VG
   VG <--> VSA
@@ -95,8 +94,8 @@ flowchart TB
 
 | Component | Owns | Must not own |
 |---|---|---|
-| FreeSWITCH | media, RTP/SRTP, conferencing, recording, DTMF, call state | tenant policy, LLM prompts, queue business rules |
-| FusionPBX | tenant domains, extensions, dialplan authoring, voicemail, CDR views | AI session state, agent presence |
+| FreeSWITCH, ours | media, RTP/SRTP, conferencing, recording, DTMF, call state | tenant policy, LLM prompts, queue business rules |
+| PBX control plane | tenant domains, extensions, trunks, IVRs, ring groups, voicemail, CDR | AI session state, agent presence |
 | Kamailio | SIP edge, TLS, registration, NAT handling, topology hiding | media processing |
 | Thin core | tenant resolution, widget and OIDC auth, append-only audit | call media, queue assignment |
 | Voice gateway | audio bridge, VAD, barge-in, STT/LLM/TTS pipeline, PCI masking, latency telemetry | long-term storage, routing policy |
@@ -148,8 +147,7 @@ flowchart TB
       C7["postgres :5432"]
     end
     subgraph NATIVE["Native services"]
-      FS2["FreeSWITCH"]
-      FP["FusionPBX / PHP-FPM"]
+      FS2["FreeSWITCH, standalone"]
       KD["Keycloak"]
       VS2["VoiceStudio :3900"]
     end
@@ -166,17 +164,16 @@ flowchart TB
   C3 --> C1
 ```
 
-Port allocation is deliberate: the existing FreeSWITCH ESL uses 8021,
-FusionPBX uses the host web stack, Keycloak uses 8081 in development and
-`/auth` in production, and VoiceStudio uses 3900. The new services use the
-18100 to 18103 range to avoid collisions.
+Port allocation is deliberate: our standalone FreeSWITCH uses SIP 5090 and
+ESL 8022, Keycloak uses 8081 in development and `/auth` in production,
+VoiceStudio uses 3900, and the platform services use 18100 to 18105.
 
 ## 5. Capability mapping
 
 | Capability | Primary component | Status in this slice |
 |---|---|---|
-| Multi-tenant PBX, domains, extensions | FusionPBX + FreeSWITCH | integrate, tenant mapping documented |
-| IVR, ring groups, voicemail, recordings | FreeSWITCH dialplan + FusionPBX | templates and ESL hooks |
+| Multi-tenant PBX, domains, extensions | PBX control plane + FreeSWITCH | implemented: domains, extensions, directory and dialplan |
+| IVR, ring groups, voicemail, recordings | FreeSWITCH dialplan + PBX control | ring groups, IVRs, voicemail, CDR and recordings implemented |
 | WebRTC voice/video, softphone | FreeSWITCH + browser client | SIP-over-WSS guidance, client deferred |
 | Skill and round-robin queues | contact center | implemented with tests |
 | Callbacks and SLA monitoring | contact center | implemented with tests |
@@ -248,7 +245,6 @@ with raw audio or unmasked digits.
 Accessed 2026-12-15 unless stated otherwise.
 
 - FreeSWITCH: https://github.com/signalwire/freeswitch (MPL-1.1)
-- FusionPBX: https://github.com/fusionpbx/fusionpbx
 - Kamailio: https://github.com/kamailio/kamailio (GPL-2.0)
 - Ollama: https://github.com/ollama/ollama (MIT)
 - VoiceStudio: https://github.com/debpalash/VoiceStudio (AGPL-3.0)

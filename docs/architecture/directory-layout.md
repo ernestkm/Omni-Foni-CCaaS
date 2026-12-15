@@ -35,12 +35,9 @@ Omni-Foni-CCaaS-app/
 |   |   `-- init/
 |   |-- docker/
 |   |   `-- Dockerfile.platform     one runtime image, compose sets the command
-|   |-- freeswitch/
-|   |   |-- dialplan/
-|   |   |-- lua/
-|   |   `-- autoload_configs/
-|   |-- fusionpbx/
-|   |   `-- dialplans/
+|   |-- telephony/freeswitch/
+|   |   |-- conf/                 our own FreeSWITCH configuration
+|   |   `-- scripts/              dialplan Lua
 |   |-- nginx/
 |   |   `-- voice-platform.conf
 |   |-- nodered/
@@ -48,6 +45,9 @@ Omni-Foni-CCaaS-app/
 |   |-- n8n/
 |   |   `-- workflows/
 |   `-- systemd/
+|       |-- omni-freeswitch.service
+|       |-- omni-retention.service
+|       |-- omni-retention.timer
 |       |-- voice-gateway.service
 |       |-- contact-center.service
 |       `-- agentic.service

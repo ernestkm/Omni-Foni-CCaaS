@@ -42,8 +42,8 @@ Temporal, NATS, React/Carbon inbox) are deferred.
   `services/contact-center/`, `services/agentic/`: voice, contact-center, and
   agentic platform services (ports 18100-18103).
 - `web/`: React + Carbon agent workspace (Vite build to `web/dist`).
-- `infra/`: platform Compose, shared Dockerfile, FreeSWITCH/FusionPBX templates,
-  nginx, Node-RED/n8n workflows, and systemd units.
+- `infra/`: platform Compose, shared Dockerfile, standalone FreeSWITCH
+  configuration, nginx, Node-RED/n8n workflows, and systemd units.
 - `docs/architecture/`, `docs/runbooks/`, `docs/adr/`: platform design,
   operations, and decision records.
 - `docs/blueprint.md`: full architecture blueprint. `docs/production.md`:

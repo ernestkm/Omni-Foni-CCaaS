@@ -1,7 +1,7 @@
 # Runbook: voice, contact center, and agentic platform
 
-Scope: deploy, verify, operate, and roll back the platform services that sit
-beside the existing FreeSWITCH, FusionPBX, Keycloak, and VoiceStudio installs.
+Scope: deploy, verify, operate, and roll back the platform services that run
+with our own FreeSWITCH instance, Keycloak, and VoiceStudio.
 This runbook is a procedure, not evidence that the procedure has been executed
 on every host. Record command output when you run it.
 
@@ -10,15 +10,15 @@ on every host. Record command output when you run it.
 Verified on this host on 2026-12-15:
 
 - Debian 12, Node 22, npm 10, Docker and Docker Compose installed.
-- FreeSWITCH running, ESL on `127.0.0.1:8021`.
-- FusionPBX running from `/var/www/fusionpbx`.
+- Our standalone FreeSWITCH runs as `omni-freeswitch.service`, SIP on 5090,
+  ESL on `127.0.0.1:8022`.
 - VoiceStudio running at `127.0.0.1:3900` with its local API key in
   `/root/VoiceStudio/.env` (mode 600).
 - `sox` and `ffmpeg` installed.
 - `mod_audio_stream` is installed and loaded as of 2026-12-15, built from
   `amigniter/mod_audio_stream` against FreeSWITCH 1.11.4. The verified command
   form is `uuid_audio_stream <uuid> start <ws-url> mono 8000`. See
-  `infra/freeswitch/README.md`.
+  `infra/telephony/freeswitch/`.
 
 Required but not assumed:
 
@@ -109,20 +109,24 @@ docker compose -f infra/compose/docker-compose.voice.yml --env-file .env.voice \
   exec -T postgres psql -U omni -d omni -c '\dt'
 ```
 
-## 6. FreeSWITCH and FusionPBX
+## 6. FreeSWITCH
 
-Follow `infra/freeswitch/README.md`. Summary:
+Our own FreeSWITCH is configured from `infra/telephony/freeswitch/`.
 
-1. Confirm `mod_audio_stream` is loaded:
-   `fs_cli -x 'module_exists mod_audio_stream'`.
-2. Add the `omni_media_*` and `esl_password` globals to `vars.xml`.
-3. Install the dialplan and Lua script.
-4. `fs_cli -x reloadxml`.
-5. Import the FusionPBX dialplan.
+```sh
+set -a; . ./.env.voice; set +a
+scripts/deploy-omni-freeswitch.sh
+systemctl restart omni-freeswitch
+fs_cli -H 127.0.0.1 -P 8022 -p "$OMNI_ESL_PASSWORD" -x 'module_exists mod_audio_stream'
+fs_cli -H 127.0.0.1 -P 8022 -p "$OMNI_ESL_PASSWORD" -x 'sofia status'
+```
 
-If ESL stays bound to `127.0.0.1`, run the voice gateway on the host with
-systemd or host networking. A container cannot reach a loopback-bound service
-through `host.docker.internal`.
+The instance uses SIP 5090, ESL 8022, and RTP 20000-20099. It has its own
+configuration, SQLite database, recordings, storage, and logs under
+`/opt/omni/freeswitch`. It does not read the host FusionPBX configuration.
+
+ESL is bound to loopback. Run the voice gateway with host networking, as the
+host-services Compose overlay does, or as a native systemd service.
 
 ## 7. Verify
 
@@ -160,8 +164,10 @@ npm test            # existing thin-core suite, needs Postgres and Keycloak
 
 ## 8. First test call
 
-1. Register an extension in the 8000 range in FusionPBX.
-2. Call it. The dialplan answers and starts the media stream.
+1. Create a domain and extension in the Omni PBX admin page, then register a
+   SIP client with the one-time password.
+2. Call the extension or the AI range. The dialplan answers and starts the
+   media stream.
 3. Watch the gateway and FreeSWITCH logs:
 
 ```sh
@@ -276,12 +282,12 @@ newer schema.
 
 ## 13. Known gaps
 
-- `mod_audio_stream` is installed and the media handshake is verified. The
-  FusionPBX dialplan path and a two-way AI conversation are still pending.
+- `mod_audio_stream` is installed and the media handshake is verified. A
+  two-way AI conversation is still pending.
 - Supervisor eavesdrop flags need verification against the deployed
   FreeSWITCH version.
-- Approvals are in memory in the reference service. A production deployment
-  should persist them with the same tenant and expiry rules.
+- Approvals persist in PostgreSQL when `DATABASE_URL` is set. A single-node
+  deployment remains the reference; high availability is not implemented.
 - The React/Carbon agent desktop and the React Flow flow builder are deferred.
 - Carrier interconnect and voice licensing are legal and commercial workstreams,
   not code.

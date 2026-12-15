@@ -11,7 +11,7 @@ sequenceDiagram
   participant P as PSTN
   participant K as Kamailio
   participant F as FreeSWITCH
-  participant D as FusionPBX dialplan
+  participant D as Omni PBX dialplan
   participant G as Voice gateway
   participant S as VoiceStudio STT
   participant L as Ollama

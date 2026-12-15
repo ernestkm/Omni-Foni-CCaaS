@@ -1,9 +1,0 @@
-<!-- FusionPBX dialplan template. Import through Advanced > Dialplans or copy
-     into the tenant's dialplan directory. The tenant ID is the FusionPBX
-     domain UUID so the contact center and PBX agree on tenant identity. -->
-<extension name="omni-ai-contact-center" continue="false" uuid="a7d1f3e0-0000-4000-8000-000000000001">
-  <condition field="destination_number" expression="^(8\d{3})$">
-    <action application="answer" inline="true"/>
-    <action application="lua" data="omni_ai_agent.lua" inline="true"/>
-  </condition>
-</extension>
